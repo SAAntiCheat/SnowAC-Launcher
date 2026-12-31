@@ -1,6 +1,6 @@
 # SnowAC Launcher
 
-Fork público de [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher) mantido pela [SAAntiCheat](https://github.com/SAAntiCheat). Este projeto é independente, sem afiliação ou endosso do Prism Launcher, Mojang ou Microsoft.
+Fork público de [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher) mantido pela [SnowAnticheat](https://github.com/SnowAnticheat). Este projeto é independente, sem afiliação ou endosso do Prism Launcher, Mojang ou Microsoft.
 
 **Estado atual** — Base C++/Qt do Prism na branch `develop`. Esta etapa organiza o trabalho no fork. O cliente protegido e a integração do anticheat ainda estão em planejamento. Os downloads do Prism pertencem ao projeto original.
 
@@ -8,7 +8,7 @@ Fork público de [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher
 
 - [Guia do launcher e arquitetura MVC](docs/snowac/README.md)
 - [Orientações para agentes e colaboradores](AGENTS.md)
-- [Documentação integral do SnowAC](https://github.com/SAAntiCheat/SnowAC-Project/blob/main/docs/Launcher-Client-e-Anticheat.md) e [mapa dos projetos](https://github.com/SAAntiCheat/SnowAC-Project) · acesso da equipe
+- [Documentação integral do SnowAC](https://github.com/SnowAnticheat/SnowAC-Project/blob/main/docs/Launcher-Client-e-Anticheat.md) e [mapa dos projetos](https://github.com/SnowAnticheat/SnowAC-Project) · acesso da equipe
 - [Build do projeto base](https://prismlauncher.org/wiki/development/build-instructions) e [README original](README.upstream.md)
 
 ## Fluxo previsto
