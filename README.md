@@ -1,4 +1,4 @@
-# SAAC Launcher
+# SnowAC Launcher
 
 Fork público de [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher) mantido pela [SAAntiCheat](https://github.com/SAAntiCheat). Este projeto é independente, sem afiliação ou endosso do Prism Launcher, Mojang ou Microsoft.
 
@@ -6,9 +6,9 @@ Fork público de [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher
 
 ## Por onde começar
 
-- [Guia do launcher e arquitetura MVC](docs/saac/README.md)
+- [Guia do launcher e arquitetura MVC](docs/snowac/README.md)
 - [Orientações para agentes e colaboradores](AGENTS.md)
-- [Documentação integral do SAAC](https://github.com/SAAntiCheat/SAAC-Project/blob/main/docs/Launcher-Client-e-Anticheat.md) e [mapa dos projetos](https://github.com/SAAntiCheat/SAAC-Project) · acesso da equipe
+- [Documentação integral do SnowAC](https://github.com/SAAntiCheat/SnowAC-Project/blob/main/docs/Launcher-Client-e-Anticheat.md) e [mapa dos projetos](https://github.com/SAAntiCheat/SnowAC-Project) · acesso da equipe
 - [Build do projeto base](https://prismlauncher.org/wiki/development/build-instructions) e [README original](README.upstream.md)
 
 ## Fluxo previsto
@@ -21,7 +21,7 @@ O jogador escolhe uma instância e solicita a abertura. O launcher coordena a pr
 | View | [Janela principal](launcher/ui/MainWindow.cpp) e [interfaces Qt](launcher/ui/) |
 | Controller | [Abertura](launcher/LaunchController.cpp) e [tarefa de execução](launcher/launch/LaunchTask.cpp) |
 
-Esses caminhos orientam a leitura do código herdado. A separação MVC rege as próximas mudanças do SAAC.
+Esses caminhos orientam a leitura do código herdado. A separação MVC rege as próximas mudanças do SnowAC.
 
 ## Licença e distribuição
 
