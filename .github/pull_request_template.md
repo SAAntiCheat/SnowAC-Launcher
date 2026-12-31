@@ -1,3 +1,17 @@
+## Objetivo e escopo
+
+Descreva a mudança e as áreas afetadas. Mantenha dados e referências privadas fora deste PR público.
+
+## Validação
+
+- [ ] Base `SAAntiCheat/SAAC-Laucher:develop` e branch de trabalho conferidas
+- [ ] Escopo revisado e alterações simultâneas consideradas
+- [ ] Testes e limitações registrados abaixo
+
+## Evidências e pendências
+
+Informe os comandos executados, os resultados e o que ainda depende de integração.
+
 <!--
 Hey there! Thanks for your contribution.
 
