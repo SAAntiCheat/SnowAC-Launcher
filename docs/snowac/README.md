@@ -1,12 +1,12 @@
 # SnowAC · Launcher, cliente e anticheat
 
-Resumo público da arquitetura de produto. A [documentação integral](https://github.com/SAAntiCheat/SnowAC-Project/blob/main/docs/Launcher-Client-e-Anticheat.md) está no repositório privado da equipe. O GitHub pode exibir 404 para contas sem permissão.
+Resumo público da arquitetura de produto. A [documentação integral](https://github.com/SnowAnticheat/SnowAC-Project/blob/main/docs/Launcher-Client-e-Anticheat.md) está no repositório privado da equipe. O GitHub pode exibir 404 para contas sem permissão.
 
 ## Primeiro ciclo de abertura
 
 1. Selecionar conta e instância. Mostrar versões, dependências e alterações previstas. Preservar mundos e preferências.
 2. Verificar a composição da instância e explicar se uma versão exige revisão, bloqueio ou reparo.
-3. Solicitar a preparação do ambiente e acompanhar o estado da execução. A primeira meta usa Minecraft Java 1.21.11 com Fabric em Windows, Linux nativo, Linux com Flatpak e macOS.
+3. Pedir ao supervisor local a preparação da instância. A primeira integração prevê Fabric 1.21.11 e Java 21 em Linux e Windows. Outras variantes continuam em avaliação.
 4. Exibir a cobertura confirmada para a instância atual. Distinguir o estado local da disponibilidade do serviço opcional e da elegibilidade em uma fila.
 5. Ao encerrar, limpar o estado temporário. Uma execução seguinte precisa de nova confirmação.
 
@@ -16,8 +16,10 @@ O **Controller** recebe a intenção de jogar e encaminha os resultados da prepa
 
 Uma resposta atrasada da instância anterior não pode ativar o indicador atual. A perda de continuidade deve aparecer como falha de cobertura. A indisponibilidade de um serviço remoto, por si só, não prova falha local nem infração de jogo.
 
+O estado inicial permanece em preparação até que a instância seja confirmada. Se a supervisão local parar de responder, a interface precisa invalidar o estado antigo mesmo sem receber outra mensagem. Não reaproveitar a confirmação ao reiniciar o serviço.
+
 ## Contribuição
 
-A referência de versão está em [contracts.lock.json](contracts.lock.json). Esta organização não adiciona dependências privadas ao build herdado do upstream. Nenhum código de produção desta etapa consome o pacote. Para o planejamento interno, consulte o [mapa de integração](https://github.com/SAAntiCheat/SnowAC-Project/blob/main/docs/MVC.md).
+A referência de versão está em [contracts.lock.json](contracts.lock.json). Esta organização não adiciona dependências privadas ao build herdado do upstream. Nenhum código de produção desta etapa consome o pacote. Para o planejamento interno, consulte o [mapa de integração](https://github.com/SnowAnticheat/SnowAC-Project/blob/main/docs/MVC.md).
 
 [Voltar ao README](../../README.md)
