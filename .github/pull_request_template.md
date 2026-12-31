@@ -4,7 +4,7 @@ Descreva a mudança e as áreas afetadas. Mantenha dados e referências privadas
 
 ## Validação
 
-- [ ] Base `SAAntiCheat/SAAC-Laucher:develop` e branch de trabalho conferidas
+- [ ] Base `SAAntiCheat/SnowAC-Launcher:develop` e branch de trabalho conferidas
 - [ ] Escopo revisado e alterações simultâneas consideradas
 - [ ] Testes e limitações registrados abaixo
 

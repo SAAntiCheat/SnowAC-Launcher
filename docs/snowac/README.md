@@ -1,12 +1,12 @@
-# Launcher, cliente e anticheat
+# SnowAC · Launcher, cliente e anticheat
 
-Resumo público da arquitetura de produto. A [documentação integral](https://github.com/SAAntiCheat/SAAC-Project/blob/main/docs/Launcher-Client-e-Anticheat.md) está no repositório privado da equipe. O GitHub pode exibir 404 para contas sem permissão.
+Resumo público da arquitetura de produto. A [documentação integral](https://github.com/SAAntiCheat/SnowAC-Project/blob/main/docs/Launcher-Client-e-Anticheat.md) está no repositório privado da equipe. O GitHub pode exibir 404 para contas sem permissão.
 
 ## Primeiro ciclo de abertura
 
 1. Selecionar conta e instância. Mostrar versões, dependências e alterações previstas. Preservar mundos e preferências.
 2. Verificar a composição da instância e explicar se uma versão exige revisão, bloqueio ou reparo.
-3. Solicitar a preparação do ambiente e acompanhar o estado da execução. A primeira meta usa Minecraft Java 1.21.11 com Fabric, em Windows e Linux.
+3. Solicitar a preparação do ambiente e acompanhar o estado da execução. A primeira meta usa Minecraft Java 1.21.11 com Fabric em Windows, Linux nativo, Linux com Flatpak e macOS.
 4. Exibir a cobertura confirmada para a instância atual. Distinguir o estado local da disponibilidade do serviço opcional e da elegibilidade em uma fila.
 5. Ao encerrar, limpar o estado temporário. Uma execução seguinte precisa de nova confirmação.
 
@@ -18,6 +18,6 @@ Uma resposta atrasada da instância anterior não pode ativar o indicador atual.
 
 ## Contribuição
 
-A referência de versão está em [contracts.lock.json](contracts.lock.json). Esta organização não adiciona dependências privadas ao build herdado do upstream. Nenhum código de produção desta etapa consome o pacote. Para o planejamento interno, consulte o [mapa de integração](https://github.com/SAAntiCheat/SAAC-Project/blob/main/docs/MVC.md).
+A referência de versão está em [contracts.lock.json](contracts.lock.json). Esta organização não adiciona dependências privadas ao build herdado do upstream. Nenhum código de produção desta etapa consome o pacote. Para o planejamento interno, consulte o [mapa de integração](https://github.com/SAAntiCheat/SnowAC-Project/blob/main/docs/MVC.md).
 
 [Voltar ao README](../../README.md)
