@@ -71,7 +71,7 @@ qint64 SnowSession::javaProcess(qint64 supervisor)
             if (pid <= 0)
                 continue;
             const auto exe = QFile::symLinkTarget(QString("/proc/%1/exe").arg(pid));
-            if (level > 0 && exe == "/jdk/bin/java")
+            if (level > 0 && exe == "/lab/launcher")
                 return pid;
             if (exe == "/usr/bin/bwrap")
                 next = pid;
@@ -164,7 +164,9 @@ QString SnowSession::prepare(MinecraftInstance& instance, const QString& java, Q
         settings->get("LaunchMaximized").toBool()
             ? QString("fullscreen")
             : QString("%1x%2").arg(settings->get("MinecraftWinWidth").toInt()).arg(settings->get("MinecraftWinHeight").toInt());
-    arguments << "--prism" << java << QDir("assets").absolutePath() << instance.librariesPath().absolutePath() << geometry;
+    arguments << "--prism-jni" << java << QDir("assets").absolutePath() << instance.librariesPath().absolutePath() << geometry;
+    const auto nativeJars = instance.getNativeJars();
+    arguments << QString::number(nativeJars.size()) << nativeJars;
     for (const auto& folder : { "mods", "coremods", "nilmods" }) {
         const auto error = inventory(QDir(QDir(instance.gameRoot()).filePath(folder)), arguments);
         if (!error.isEmpty())

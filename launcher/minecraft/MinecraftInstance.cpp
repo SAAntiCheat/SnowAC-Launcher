@@ -98,7 +98,6 @@
 #include <QActionGroup>
 #include <QMainWindow>
 #include <QScreen>
-#include <QStandardPaths>
 #include <QWindow>
 #include <memory>
 
@@ -620,12 +619,10 @@ QStringList MinecraftInstance::javaArguments()
         "minecraft.exe.heapdump");
 #endif
 
-    // LWJGL2 reads `LWJGL_DISABLE_XRANDR` to force disable xrandr usage and fall back to xf86videomode.
-    // It *SHOULD* check for the executable to exist before trying to use it for queries but it doesnt,
-    // so WE can and force disable xrandr if it is not available.
 #ifdef Q_OS_LINUX
-    // LWJGL2 is "org.lwjgl" LWJGL3 is "org.lwjgl3"
-    if (m_components->getComponent("org.lwjgl") != nullptr && QStandardPaths::findExecutable("xrandr").isEmpty()) {
+    // LWJGL 2 would spawn xrandr. The JNI session cannot start subprocesses,
+    // even when the utility is installed on the launcher host.
+    if (m_components->getComponent("org.lwjgl") != nullptr) {
         args << QString("-DLWJGL_DISABLE_XRANDR=true");
     }
 #endif

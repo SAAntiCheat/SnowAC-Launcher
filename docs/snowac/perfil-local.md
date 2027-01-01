@@ -13,7 +13,7 @@ Os dados padrão ficam em `$XDG_DATA_HOME/SnowAC-Prism`, normalmente `~/.local/s
 ## Opções e som
 
 - Em **Configurações → Java**, ajuste a memória inicial e máxima. Para valores exclusivos de uma instância, use **Editar → Configurações → Java**, marque **Memória** e informe os valores em MiB. Ao desmarcar, a instância volta a herdar as opções globais. Reinicie o jogo para aplicar mudanças de Java, argumentos, memória ou tamanho inicial da janela.
-- O console mostra os valores de `-Xms` e `-Xmx` enviados à JVM. Esses valores controlam o heap do Java. A memória total do processo também inclui bibliotecas nativas e gráficos.
+- O console mostra os valores de `-Xms` e `-Xmx` enviados à JVM. Esses valores controlam o heap do Java. A memória total do processo também inclui bibliotecas nativas e gráficos. O supervisor limita o espaço virtual do processo a 16 GiB. Deixe margem para a JVM e os drivers ao configurar o heap.
 - O jogo salva `options.txt`, `config/` e `saves/` na pasta Minecraft da instância. Cada instância também tem uma pasta `.snowac-home/` para preferências e caches dos mods. Saia pelo menu do jogo para concluir a gravação.
 - Para som, inicie o launcher na mesma sessão de usuário do PulseAudio ou do PipeWire com `pipewire-pulse`. Confira a saída padrão em `pactl info` e no menu de som do jogo. Se o serviço estiver ausente ao iniciar, o supervisor avisa no console e o jogo abre sem som. Reinicie o jogo após ativar o serviço. A variável `PULSE_SINK` do Prism permite selecionar outra saída.
 
@@ -21,7 +21,7 @@ Os dados padrão ficam em `$XDG_DATA_HOME/SnowAC-Prism`, normalmente `~/.local/s
 
 Em **Configurações → Minecraft → Ajustes** (Tweaks), procure **SnowAC · Desempenho do container**. Para substituir essas opções apenas para uma instância, use **Editar → Configurações → Ajustes** e marque o grupo. Desmarque o grupo para voltar a herdar as opções globais.
 
-- **Feral GameMode** é opcional. O Prism consulta o serviço da sessão Linux. Se estiver disponível e a opção estiver marcada, o launcher procura o processo Java iniciado pelo Bubblewrap e solicita seu registro no GameMode. A confirmação com o PID aparece no console. O launcher solicita a liberação ao terminar e o serviço também remove clientes encerrados. A política de desempenho depende da instalação local do GameMode. A JVM continua sem acesso ao D-Bus da sessão.
+- **Feral GameMode** é opcional. O Prism consulta o serviço da sessão Linux. Se estiver disponível e a opção estiver marcada, o launcher procura o processo JNI do jogo iniciado pelo Bubblewrap em `/lab/launcher` e solicita seu registro no GameMode. A confirmação com o PID aparece no console. O launcher solicita a liberação ao terminar e o serviço também remove clientes encerrados. A política de desempenho depende da instalação local do GameMode. A JVM continua sem acesso ao D-Bus da sessão.
 - **Processadores disponíveis para o Java** configura `-XX:ActiveProcessorCount` no Java 8u191 ou posterior da linha 8 e no Java 10 ou superior. A opção limita a contagem usada pela JVM para dimensionar tarefas paralelas. Não reserva CPU nem impõe uma cota de tempo. **Automático** mantém a detecção do Java ou um argumento explícito definido nas opções avançadas.
 - **GPU dedicada** solicita a seleção do driver pelo Prism. **Zink** usa OpenGL sobre Vulkan e requer um driver compatível. **MangoHud** depende da instalação do sistema em `/usr/lib/mangohud`. O supervisor aceita somente caminhos fixos para as bibliotecas do painel.
 
@@ -29,7 +29,7 @@ Para conferir o registro no Linux, use `gamemoded -s` e `gamemoded -s12345`, sub
 
 ## Compilar
 
-Use os [requisitos do Prism](https://prismlauncher.org/wiki/development/build-instructions) e os dois checkouts na mesma pasta. O ambiente testado usa Linux x86_64 com a estrutura de bibliotecas do Arch, Qt 6, CMake, Ninja, JDK 8 para compilar os auxiliares Java 7, Cargo, Xlib e Xfixes. A execução requer Wayland, Xwayland com suporte a janela própria, Bubblewrap, unshare e namespaces de usuário. No repositório do launcher, execute os comandos abaixo.
+Use os [requisitos do Prism](https://prismlauncher.org/wiki/development/build-instructions) e os dois checkouts na mesma pasta. O ambiente testado usa Linux x86_64 com a estrutura de bibliotecas do Arch, Qt 6, CMake, Ninja, JDK 8 para compilar os auxiliares Java 7, Cargo, Xlib e Xfixes. A execução requer Wayland, Xwayland com suporte a janela própria, Python 3.9+, Bubblewrap com `--assert-userns-disabled`, util-linux com `unshare --keep-caps`, namespaces de usuário e acesso do supervisor ao procfs do jogo. A compilação precisa dos cabeçalhos JNI do JDK e dos cabeçalhos Linux. Use versões correspondentes dos dois repositórios com suporte a `--prism-jni`. No repositório do launcher, execute os comandos abaixo.
 
 ```sh
 git submodule update --init --recursive
@@ -44,9 +44,9 @@ Se o javac padrão já não suporta `-source 7`, indique `Java_JAVAC_EXECUTABLE`
 
 ## Caminho de abertura
 
-O [Prism](../../launcher/minecraft/MinecraftInstance.cpp) resolve metadados, assets, dependências, Java e bibliotecas nativas. [SnowSession](../../launcher/minecraft/launch/SnowSession.cpp) monta a lista de mods ativos e os argumentos do supervisor. [LauncherPartLaunch](../../launcher/minecraft/launch/LauncherPartLaunch.cpp) chama o executável vizinho `snowac-container` com `--prism`. O script local de lançamento e as mensagens de controle seguem pela entrada padrão até o NewLaunch. Tokens Microsoft ficam no launcher. Uma falha na supervisão encerra a abertura.
+O [Prism](../../launcher/minecraft/MinecraftInstance.cpp) resolve metadados, assets, dependências, Java e bibliotecas nativas. [SnowSession](../../launcher/minecraft/launch/SnowSession.cpp) monta a lista de mods ativos e os argumentos do supervisor. [LauncherPartLaunch](../../launcher/minecraft/launch/LauncherPartLaunch.cpp) chama o executável vizinho `snowac-container` com `--prism-jni`. Depois das verificações do host, o supervisor libera a JVM e encaminha o script de lançamento e os comandos de controle ao NewLaunch pela entrada padrão. Tokens Microsoft ficam no launcher. Uma falha na supervisão encerra a abertura.
 
-O [build integrado](../../cmake/SnowAC.cmake) atualiza o supervisor e o auxiliar `snowac-window`. O auxiliar atua apenas no display privado. Ele acompanha mudanças de janela, foco e cursor e solicita a captura depois de estabilizar o tamanho. Essa integração dispensa o módulo de janela Fabric do laboratório.
+O [build integrado](../../cmake/SnowAC.cmake) gera e instala `snowac-container`, `snowac-jni` e `snowac-window` ao lado do Prism. Atualize os três juntos. O supervisor usa o Java da instância, com as bibliotecas em `/jdk/lib` e os nativos de jogo em `/natives` dentro do container. O auxiliar de janela atua apenas no display privado. Ele acompanha mudanças de janela, foco e cursor e solicita a captura depois de estabilizar o tamanho. Essa integração dispensa o módulo de janela Fabric do laboratório.
 
 ## Mods e limites
 

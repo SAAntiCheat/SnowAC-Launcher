@@ -136,11 +136,13 @@ void LauncherPartLaunch::executeTask()
         classPath.prepend(legacyJarPath);
     }
 
+#ifndef Q_OS_LINUX
     auto natPath = instance->getNativePath();
 #ifdef Q_OS_WIN
     natPath = FS::getPathNameInLocal8bit(natPath);
 #endif
     args << "-Djava.library.path=" + natPath;
+#endif
 
     args << "-cp";
 #ifdef Q_OS_WIN
@@ -164,7 +166,7 @@ void LauncherPartLaunch::executeTask()
         emitFailed(error);
         return;
     }
-    emit logLine("SnowAC · Sessão local sem rede no container. Proteção parcial.", MessageLevel::Launcher);
+    emit logLine("SnowAC · Sessão JNI local sem rede no container. Proteção parcial.", MessageLevel::Launcher);
     m_process.start(QCoreApplication::applicationDirPath() + "/snowac-container", containerArgs + args);
 #else
     QString wrapperCommandStr = instance->getWrapperCommand().trimmed();
