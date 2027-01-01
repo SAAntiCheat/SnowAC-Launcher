@@ -46,6 +46,8 @@
 #include "FileSystem.h"
 #include "MMCTime.h"
 #include "java/JavaVersion.h"
+#include "minecraft/launch/SnowSession.h"
+#include <QThread>
 
 #include "launch/LaunchTask.h"
 #include "launch/TaskStepWrapper.h"
@@ -231,6 +233,7 @@ void MinecraftInstance::loadSpecificSettings()
         // Performance related options
         auto performanceOverride = m_settings->registerSetting("OverridePerformance", false);
         m_settings->registerOverride(global_settings->getSetting("EnableFeralGamemode"), performanceOverride);
+        m_settings->registerOverride(global_settings->getSetting("SnowACJavaProcessors"), performanceOverride);
         m_settings->registerOverride(global_settings->getSetting("EnableMangoHud"), performanceOverride);
         m_settings->registerOverride(global_settings->getSetting("UseDiscreteGpu"), performanceOverride);
         m_settings->registerOverride(global_settings->getSetting("UseZink"), performanceOverride);
@@ -326,7 +329,7 @@ void MinecraftInstance::populateLaunchMenu(QMenu* menu)
     connect(normalLaunchDemo, &QAction::triggered, this, [this] { APPLICATION->launch(this, LaunchMode::Demo); });
 
     auto accounts = APPLICATION->accounts();
-    if (accounts->count() > 1) {
+    if (accounts->count() > 0) {
         QMenu* launchAsMenu = menu->addMenu(tr("Launch &As"));
         for (int i = 0; i < accounts->count(); i++) {
             MinecraftAccountPtr account = accounts->at(i);
@@ -638,6 +641,9 @@ QStringList MinecraftInstance::javaArguments()
     }
 
     JavaVersion javaVersion = getJavaVersion();
+#ifdef Q_OS_LINUX
+    SnowSession::applyProcessorCount(args, javaVersion, settings()->get("SnowACJavaProcessors").toInt(), QThread::idealThreadCount());
+#endif
     if (javaVersion.isModular() && shouldApplyOnlineFixes())
         // allow reflective access to java.net - required by the skin fix
         args << "--add-opens" << "java.base/java.net=ALL-UNNAMED";
@@ -1180,11 +1186,13 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
     }
 
     // run pre-load command if that's needed, before the metadata is loaded
+#ifndef Q_OS_LINUX
     if (!getPreLoadCommand().isEmpty()) {
         auto step = makeShared<LaunchCommand>(pptr, getPreLoadCommand(), tr("Pre-Load"));
         step->setWorkingDirectory(gameRoot());
         process->appendStep(step);
     }
+#endif
 
     // load meta
     {
@@ -1226,11 +1234,13 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
     }
 
     // run pre-launch command if that's needed
+#ifndef Q_OS_LINUX
     if (!getPreLaunchCommand().isEmpty()) {
         auto step = makeShared<LaunchCommand>(pptr, getPreLaunchCommand(), tr("Pre-Launch"));
         step->setWorkingDirectory(gameRoot());
         process->appendStep(step);
     }
+#endif
 
     // print some instance info here...
     {
@@ -1257,11 +1267,13 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
     }
 
     // run post-exit command if that's needed
+#ifndef Q_OS_LINUX
     if (!getPostExitCommand().isEmpty()) {
         auto step = makeShared<LaunchCommand>(pptr, getPostExitCommand(), tr("Post-Launch"));
         step->setWorkingDirectory(gameRoot());
         process->appendStep(step);
     }
+#endif
     if (session) {
         process->setCensorFilter(createCensorFilterFromSession(session));
     }

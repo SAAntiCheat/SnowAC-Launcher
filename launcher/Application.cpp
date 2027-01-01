@@ -385,17 +385,26 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     QString dataPath;
     // change folder
     QString dataDirEnv;
+#ifdef Q_OS_LINUX
+    const QString dataVariable = "SNOWAC_PRISM_DATA_DIR";
+#else
+    const auto dataVariable = QString("%1_DATA_DIR").arg(BuildConfig.LAUNCHER_NAME.toUpper());
+#endif
     QString dirParam = parser.value("dir");
     if (!dirParam.isEmpty()) {
         // the dir param. it makes multimc data path point to whatever the user specified
         // on command line
         adjustedBy = "Command line";
         dataPath = QDir(dirParam).absolutePath();
-    } else if (dataDirEnv = QProcessEnvironment::systemEnvironment().value(QString("%1_DATA_DIR").arg(BuildConfig.LAUNCHER_NAME.toUpper()));
+    } else if (dataDirEnv = QProcessEnvironment::systemEnvironment().value(dataVariable);
                !dataDirEnv.isEmpty()) {
         adjustedBy = "System environment";
         dataPath = QDir(dataDirEnv).absolutePath();
     } else {
+#ifdef Q_OS_LINUX
+        // Keep this fork's instances and credentials separate from upstream.
+        QDir foo(FS::PathCombine(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation), "SnowAC-Prism"));
+#else
         QDir foo;
         if (DesktopServices::isSnap()) {
             foo = QDir(qEnvironmentVariable("SNAP_USER_COMMON"));
@@ -403,6 +412,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
             foo = QDir(FS::PathCombine(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation), ".."));
         }
 
+#endif
         dataPath = foo.absolutePath();
         adjustedBy = "Persistent data path";
 
@@ -778,6 +788,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
         // Performance related options
         m_settings->registerSetting("EnableFeralGamemode", false);
+        m_settings->registerSetting("SnowACJavaProcessors", 0);
         m_settings->registerSetting("EnableMangoHud", false);
         m_settings->registerSetting("UseDiscreteGpu", false);
         m_settings->registerSetting("UseZink", false);
@@ -1259,7 +1270,11 @@ bool Application::createSetupWizard()
     bool pasteInterventionRequired = settings()->get("PastebinURL") != "";
     bool validWidgets = m_themeManager->isValidApplicationTheme(settings()->get("ApplicationTheme").toString());
     bool validIcons = m_themeManager->isValidIconTheme(settings()->get("IconTheme").toString());
+#ifdef Q_OS_LINUX
+    bool login = !m_accounts->anyAccountIsValid() && languageRequired;
+#else
     bool login = !m_accounts->anyAccountIsValid() && (capabilities().testAnyFlags(Application::SupportsMSA));
+#endif
     bool themeInterventionRequired = !validWidgets || !validIcons;
     bool wizardRequired = javaRequired || languageRequired || pasteInterventionRequired || themeInterventionRequired || askjava || login;
     if (wizardRequired) {

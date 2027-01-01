@@ -51,6 +51,7 @@ class ResourceDownloadTask : public SequentialTask {
     NetJob::Ptr m_filesNetJob;
     LocalResourceUpdateTask::Ptr m_update_task;
 
+    void executeTask() override;
     void downloadProgressChanged(qint64 current, qint64 total);
     void downloadFailed(QString reason);
     void downloadSucceeded();

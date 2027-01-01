@@ -26,6 +26,8 @@
 #include "FileSystem.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
+#include "minecraft/launch/SnowSession.h"
+#include "minecraft/mod/ModFolderModel.h"
 #include "minecraft/mod/ResourceFolderModel.h"
 
 #include "minecraft/mod/ShaderPackFolderModel.h"
@@ -59,11 +61,19 @@ ResourceDownloadTask::ResourceDownloadTask(ModPlatform::IndexedPack::Ptr pack,
                                            QString dependentOn)
     : m_pack(std::move(pack)), m_pack_version(std::move(version)), m_pack_model(packs)
 {
+#ifdef Q_OS_LINUX
+    // Mod receipts require an index even if optional resource metadata is disabled.
+    const bool catalogMod = qobject_cast<ModFolderModel*>(packs) != nullptr;
+    isIndexed = isIndexed || catalogMod;
+#else
+    constexpr bool catalogMod = false;
+#endif
     if (isIndexed) {
         m_update_task.reset(new LocalResourceUpdateTask(m_pack_model->indexDir(), *m_pack, m_pack_version));
         connect(m_update_task.get(), &LocalResourceUpdateTask::hasOldResource, this, &ResourceDownloadTask::hasOldResource);
 
-        addTask(m_update_task);
+        if (!catalogMod)
+            addTask(m_update_task);
     }
 
     m_filesNetJob.reset(new NetJob(tr("Resource download"), APPLICATION->network()));
@@ -94,17 +104,47 @@ ResourceDownloadTask::ResourceDownloadTask(ModPlatform::IndexedPack::Ptr pack,
         }
     }
     m_filesNetJob->addNetAction(action);
-    connect(m_filesNetJob.get(), &NetJob::succeeded, this, &ResourceDownloadTask::downloadSucceeded);
+    if (catalogMod) {
+        // Keep the current index and mod usable until the new file passes the CDN checksum.
+        connect(m_update_task.get(), &Task::succeeded, this, &ResourceDownloadTask::downloadSucceeded);
+    } else {
+        connect(m_filesNetJob.get(), &NetJob::succeeded, this, &ResourceDownloadTask::downloadSucceeded);
+    }
     connect(m_filesNetJob.get(), &NetJob::progress, this, &ResourceDownloadTask::downloadProgressChanged);
     connect(m_filesNetJob.get(), &NetJob::stepProgress, this, &ResourceDownloadTask::propagateStepProgress);
     connect(m_filesNetJob.get(), &NetJob::failed, this, &ResourceDownloadTask::downloadFailed);
 
     addTask(m_filesNetJob);
+    if (catalogMod)
+        addTask(m_update_task);
+}
+
+void ResourceDownloadTask::executeTask()
+{
+#ifdef Q_OS_LINUX
+    if (qobject_cast<ModFolderModel*>(m_pack_model)) {
+        const auto mod = Packwiz::V1::createModFormat(m_pack_model->indexDir(), *m_pack, m_pack_version);
+        if (!SnowSession::catalogDownload(mod, QUrl(m_pack_version.downloadUrl))) {
+            emitFailed(tr("SnowAC requires a verified Modrinth or CurseForge download for %1.").arg(getFilename()));
+            return;
+        }
+    }
+#endif
+    SequentialTask::executeTask();
 }
 
 void ResourceDownloadTask::downloadSucceeded()
 {
     m_filesNetJob.reset();
+#ifdef Q_OS_LINUX
+    if (qobject_cast<ModFolderModel*>(m_pack_model)) {
+        auto mod = Packwiz::V1::createModFormat(m_pack_model->indexDir(), *m_pack, m_pack_version);
+        if (!SnowSession::recordDownload(mod, QUrl(m_pack_version.downloadUrl))) {
+            emitFailed(tr("SnowAC could not save the catalog receipt for %1.").arg(getFilename()));
+            return;
+        }
+    }
+#endif
     auto oldName = std::get<0>(to_delete);
     auto oldFilename = std::get<1>(to_delete);
 

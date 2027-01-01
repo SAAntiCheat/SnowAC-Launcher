@@ -571,7 +571,12 @@ void AccountList::setListFilePath(QString path, bool autosave)
 
 bool AccountList::anyAccountIsValid()
 {
-    for (auto account : m_accounts) {
+    for (const auto& account : m_accounts) {
+#ifdef Q_OS_LINUX
+        // Offline profiles are usable locally without changing online entitlements.
+        if (account->accountType() == AccountType::Offline && account->hasProfile())
+            return true;
+#endif
         if (account->ownsMinecraft()) {
             return true;
         }

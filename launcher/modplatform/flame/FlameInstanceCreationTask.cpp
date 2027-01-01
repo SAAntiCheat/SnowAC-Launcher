@@ -68,6 +68,8 @@
 #include "meta/Index.h"
 #include "minecraft/World.h"
 #include "minecraft/mod/tasks/LocalResourceParse.h"
+#include "minecraft/launch/SnowSession.h"
+#include "net/ChecksumValidator.h"
 #include "net/ApiRequest.h"
 #include "ui/dialogs/UntrustedModsDialog.h"
 #include "ui/pages/modplatform/OptionalModDialog.h"
@@ -607,6 +609,15 @@ void FlameCreationTask::idResolverSucceeded()
 
         // skip optional mods that were not selected
         if (result.version.downloadUrl.isEmpty()) {
+#ifdef Q_OS_LINUX
+            if (result.targetFolder == "mods") {
+                if (!result.required && !m_selectedOptionalMods.contains(FS::PathCombine(result.targetFolder, result.version.fileName)))
+                    continue;
+                emitFailed(tr("CurseForge does not allow the launcher to download %1. SnowAC cannot import a local mod.")
+                               .arg(result.version.fileName));
+                return;
+            }
+#endif
             BlockedMod blockedMod;
             blockedMod.name = result.version.fileName;
             blockedMod.websiteUrl = QString("%1/download/%2").arg(result.pack.websiteUrl, QString::number(result.fileId));
@@ -674,11 +685,29 @@ void FlameCreationTask::setupDownloadJob()
         if (!result.version.downloadUrl.isEmpty()) {
             qDebug() << "Will download" << result.version.downloadUrl << "to" << *path;
             auto dl = Net::ApiRequest::makeFile(result.version.downloadUrl, *path);
+#ifdef Q_OS_LINUX
+            if (result.targetFolder == "mods") {
+                auto pack = result.pack;
+                auto version = result.version;
+                auto mod = Packwiz::V1::createModFormat({}, pack, version);
+                mod.lockUpdate = true;
+                const auto url = QUrl(version.downloadUrl);
+                if (mod.hashFormat != "sha1" || !SnowSession::catalogDownload(mod, url)) {
+                    emitFailed(tr("SnowAC requires a verified CurseForge download for %1.").arg(fileName));
+                    return;
+                }
+                dl->addValidator(new Net::ChecksumValidator(QCryptographicHash::Sha1, mod.hash));
+                connect(dl.get(), &Task::succeeded, this, [this, mod, url] {
+                    if (!SnowSession::recordDownload(mod, url))
+                        emit logWarning(tr("Could not save the CurseForge receipt for %1.").arg(mod.filename));
+                });
+            }
+#endif
             m_filesJob->addNetAction(dl);
         }
     }
 
-    connect(m_filesJob.get(), &NetJob::finished, this, [this]() {
+    connect(m_filesJob.get(), &NetJob::succeeded, this, [this]() {
         m_filesJob.reset();
         validateOtherResources();
     });

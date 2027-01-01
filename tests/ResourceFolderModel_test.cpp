@@ -52,7 +52,22 @@ class ResourceFolderModelTest : public QObject {
     Q_OBJECT
 
    private slots:
-    // test for GH-1178 - install a folder with files to a mod list
+#ifdef Q_OS_LINUX
+    void localModsRequireCatalog()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        ModFolderModel model(temp.path(), nullptr, true, true, "mods");
+        ResourceFolderModel& folder = model;
+        QVERIFY(!folder.installResource(QFINDTESTDATA("testdata/Resources/supercoolmod.jar")));
+        QVERIFY(!folder.installResource(QFINDTESTDATA("testdata/Resources/test_folder")));
+        QCOMPARE(folder.supportedDropActions(), Qt::IgnoreAction);
+        QVERIFY(!QFileInfo::exists(temp.filePath("supercoolmod.jar")));
+        QVERIFY(!QFileInfo::exists(temp.filePath("test_folder")));
+    }
+#endif
+
+    // GH-1178 covers the generic folder importer, still used for resource packs.
     void test_1178()
     {
         // source
@@ -72,10 +87,10 @@ class ResourceFolderModelTest : public QObject {
             QString folder = source;
             QTemporaryDir tempDir;
 
-            ModFolderModel m(tempDir.path(), nullptr, true, true, "mods");
-            QSignalSpy spy(&m, &ModFolderModel::updateFinished);
+            ResourceFolderModel m(QDir(tempDir.path()), nullptr, true, true);
+            QSignalSpy spy(&m, &ResourceFolderModel::updateFinished);
 
-            m.installResource(folder);
+            QVERIFY(m.installResource(folder));
 
             QVERIFY2(spy.count() || spy.wait(10000), "Timer has expired. The update never finished.");
 
@@ -86,15 +101,40 @@ class ResourceFolderModelTest : public QObject {
         {
             QString folder = source + '/';
             QTemporaryDir tempDir;
-            ModFolderModel m(tempDir.path(), nullptr, true, true, "mods");
-            QSignalSpy spy(&m, &ModFolderModel::updateFinished);
+            ResourceFolderModel m(QDir(tempDir.path()), nullptr, true, true);
+            QSignalSpy spy(&m, &ResourceFolderModel::updateFinished);
 
-            m.installResource(folder);
+            QVERIFY(m.installResource(folder));
 
             QVERIFY2(spy.count() || spy.wait(10000), "Timer has expired. The update never finished.");
 
             verify(tempDir.path());
         }
+    }
+
+    void catalogIndexArrivesAfterJar()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const auto jar = QStringLiteral("example.jar");
+        QVERIFY(QFile::copy(QFINDTESTDATA("testdata/Resources/supercoolmod.jar"), temp.filePath(jar)));
+        ModFolderModel model(temp.path(), nullptr, true, true, "mods");
+        { EXEC_UPDATE_TASK(model.update(), QVERIFY) }
+        QCOMPARE(model.size(), 1);
+        QVERIFY(!model.at(0).metadata());
+
+        Packwiz::V1::Mod mod{};
+        mod.filename = jar;
+        mod.name = mod.slug = "example";
+        mod.provider = ModPlatform::ResourceProvider::MODRINTH;
+        mod.projectId = "ab123456";
+        mod.fileId = "cd789012";
+        QVERIFY(model.indexDir().mkpath("."));
+        Packwiz::V1::updateModIndex(model.indexDir(), mod);
+        { EXEC_UPDATE_TASK(model.update(), QVERIFY) }
+        QCOMPARE(model.size(), 1);
+        QVERIFY(model.at(0).metadata());
+        QCOMPARE(model.at(0).metadata()->fileId, mod.fileId);
     }
 
     void test_addFromWatch()

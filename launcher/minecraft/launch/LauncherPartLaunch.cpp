@@ -34,6 +34,7 @@
  */
 
 #include "LauncherPartLaunch.h"
+#include "SnowSession.h"
 
 #include <QRegularExpression>
 #include <QStandardPaths>
@@ -44,6 +45,7 @@
 #include "minecraft/MinecraftInstance.h"
 
 #if defined(Q_OS_LINUX) && defined(ENABLE_GAMEMODE)
+#include <QTimer>
 #include "gamemode_client.h"
 #endif
 
@@ -91,14 +93,38 @@ void LauncherPartLaunch::executeTask()
         }
     }
 
+#ifdef Q_OS_LINUX
+    // Prism keeps the account. No Microsoft credentials enter the offline sandbox.
+    auto local = std::make_shared<AuthSession>(*m_session);
+    local->MakeOffline(local->player_name);
+    m_launchScript = instance->createLaunchScript(local, m_targetToJoin);
+#else
     m_launchScript = instance->createLaunchScript(m_session, m_targetToJoin);
+#endif
     QStringList args = instance->javaArguments();
     QString allArgs = args.join(" ");
     emit logLine("Java arguments:\n  " + m_parent->censorPrivateInfo(allArgs) + "\n", MessageLevel::Launcher);
 
     auto javaPath = FS::ResolveExecutable(instance->settings()->get("JavaPath").toString());
 
+#ifdef Q_OS_LINUX
+    QProcessEnvironment host;
+    for (auto name : { "XDG_RUNTIME_DIR", "WAYLAND_DISPLAY", "LANG", "PATH", "HOME" })
+        host.insert(name, qEnvironmentVariable(name));
+    const auto game = instance->createLaunchEnvironment();
+    for (const auto* name : { "DRI_PRIME", "__NV_PRIME_RENDER_OFFLOAD", "__NV_PRIME_RENDER_OFFLOAD_PROVIDER",
+                              "__GLX_VENDOR_LIBRARY_NAME", "__VK_LAYER_NV_optimus", "MESA_LOADER_DRIVER_OVERRIDE",
+                              "GALLIUM_DRIVER", "LIBGL_KOPPER_DRI2", "vblank_mode", "__GL_SYNC_TO_VBLANK",
+                              "MESA_SHADER_CACHE_MAX_SIZE", "PULSE_SINK" }) {
+        if (game.contains(name))
+            host.insert(QString("SNOWAC_GAME_") + name, game.value(name));
+    }
+    if (instance->settings()->get("EnableMangoHud").toBool() && APPLICATION->capabilities().testFlag(Application::SupportsMangoHud))
+        host.insert("SNOWAC_GAME_MANGOHUD", "1");
+    m_process.setProcessEnvironment(host);
+#else
     m_process.setProcessEnvironment(instance->createLaunchEnvironment());
+#endif
 
     // make detachable - this will keep the process running even if the object is destroyed
     m_process.setDetachable(true);
@@ -130,6 +156,17 @@ void LauncherPartLaunch::executeTask()
 
     qDebug() << args.join(' ');
 
+#ifdef Q_OS_LINUX
+    QStringList containerArgs;
+    auto error = SnowSession::prepare(*instance, javaPath, containerArgs);
+    if (!error.isEmpty()) {
+        emit logLine(error, MessageLevel::Fatal);
+        emitFailed(error);
+        return;
+    }
+    emit logLine("SnowAC · Sessão local sem rede no container. Proteção parcial.", MessageLevel::Launcher);
+    m_process.start(QCoreApplication::applicationDirPath() + "/snowac-container", containerArgs + args);
+#else
     QString wrapperCommandStr = instance->getWrapperCommand().trimmed();
     if (!wrapperCommandStr.isEmpty()) {
         auto wrapperArgs = m_parent->substituteVariables(wrapperCommandStr);
@@ -148,13 +185,50 @@ void LauncherPartLaunch::executeTask()
         m_process.start(javaPath, args);
     }
 
-#if defined(Q_OS_LINUX) && defined(ENABLE_GAMEMODE)
-    if (instance->settings()->get("EnableFeralGamemode").toBool() && APPLICATION->capabilities() & Application::SupportsGameMode) {
-        auto pid = m_process.processId();
-        if (pid != 0) {
-            gamemode_request_start_for(static_cast<pid_t>(pid));
+#endif
+
+#ifdef Q_OS_LINUX
+    if (!instance->settings()->get("EnableFeralGamemode").toBool())
+        return;
+#ifdef ENABLE_GAMEMODE
+    // The supervisor starts Xwayland and verifies mods before creating the JVM.
+    // Poll only during startup, without blocking the launcher or exporting D-Bus.
+    auto* timer = new QTimer(this);
+    timer->setInterval(150);
+    connect(timer, &QTimer::timeout, this, [this, timer, remaining = 200]() mutable {
+        if (!--remaining) {
+            timer->stop();
+            emit logLine(tr("SnowAC · GameMode: JVM not found. Continuing without GameMode."), MessageLevel::Warning);
+            return;
         }
-    }
+        if (m_process.state() != LoggedProcess::Running)
+            return;
+        const auto pid = static_cast<pid_t>(SnowSession::javaProcess(m_process.processId()));
+        if (!pid)
+            return;
+        timer->stop();
+        if (gamemode_request_start_for(pid) < 0) {
+            emit logLine(tr("SnowAC · GameMode: %1").arg(QString::fromLocal8Bit(gamemode_error_string())), MessageLevel::Warning);
+            return;
+        }
+        if (gamemode_query_status_for(pid) == 2)
+            emit logLine(tr("SnowAC · GameMode active for Java (PID %1).").arg(pid), MessageLevel::Launcher);
+        else
+            emit logLine(tr("SnowAC · GameMode registration could not be confirmed for Java (PID %1).").arg(pid), MessageLevel::Warning);
+
+        connect(&m_process, &LoggedProcess::stateChanged, this, [pid](LoggedProcess::State state) {
+            if (state == LoggedProcess::Finished || state == LoggedProcess::Crashed || state == LoggedProcess::Aborted)
+                gamemode_request_end_for(pid);
+        });
+    });
+    connect(&m_process, &LoggedProcess::stateChanged, timer, [timer](LoggedProcess::State state) {
+        if (state != LoggedProcess::Starting && state != LoggedProcess::Running)
+            timer->stop();
+    });
+    timer->start();
+#else
+    emit logLine(tr("SnowAC · This build does not include GameMode."), MessageLevel::Warning);
+#endif
 #endif
 }
 

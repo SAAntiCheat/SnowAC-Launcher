@@ -34,6 +34,7 @@ class ChooseOfflineNameDialog final : public QDialog {
     explicit ChooseOfflineNameDialog(const QString& message, QWidget* parent = nullptr);
     ~ChooseOfflineNameDialog() override;
 
+    static bool addOfflineProfile(QWidget* parent);
     QString getUsername() const;
     void setUsername(const QString& username) const;
 

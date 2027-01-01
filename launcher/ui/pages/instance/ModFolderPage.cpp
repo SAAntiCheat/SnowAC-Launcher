@@ -72,6 +72,11 @@
 ModFolderPage::ModFolderPage(MinecraftInstance* inst, ModFolderModel* model, QWidget* parent)
     : ExternalResourcesPage(inst, model, parent), m_model(model)
 {
+#ifdef Q_OS_LINUX
+    m_ui->actionAddItem->setEnabled(false);
+    m_ui->actionAddItem->setToolTip(tr("Use Download Mods to install from Modrinth or CurseForge."));
+    m_ui->treeView->setDragDropMode(QAbstractItemView::NoDragDrop);
+#endif
     m_ui->actionDownloadItem->setText(tr("Download Mods"));
     m_ui->actionDownloadItem->setToolTip(tr("Download mods from online mod platforms"));
     m_ui->actionDownloadItem->setEnabled(true);
@@ -235,10 +240,12 @@ void ModFolderPage::updateMods(bool includeDeps, std::vector<ModPlatform::Indexe
     if (profile->getModLoaders().isEmpty() && handleNoModLoader()) {
         return;
     }
+#ifndef Q_OS_LINUX
     if (APPLICATION->settings()->get("ModMetadataDisabled").toBool()) {
         QMessageBox::critical(this, tr("Error"), tr("Mod updates are unavailable when metadata is disabled!"));
         return;
     }
+#endif
 
     if (m_instance != nullptr && m_instance->isRunning()) {
         auto response =
@@ -346,10 +353,12 @@ void ModFolderPage::changeModVersion()
     if (profile->getModLoaders().isEmpty() && handleNoModLoader()) {
         return;
     }
+#ifndef Q_OS_LINUX
     if (APPLICATION->settings()->get("ModMetadataDisabled").toBool()) {
         QMessageBox::critical(this, tr("Error"), tr("Mod updates are unavailable when metadata is disabled!"));
         return;
     }
+#endif
     auto selection = m_filterModel->mapSelectionToSource(m_ui->treeView->selectionModel()->selection()).indexes();
     auto modsList = m_model->selectedMods(selection);
     if (modsList.length() != 1 || modsList[0]->metadata() == nullptr) {

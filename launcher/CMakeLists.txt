@@ -251,6 +251,8 @@ set(MINECRAFT_SOURCES
     minecraft/launch/ModMinecraftJar.h
     minecraft/launch/ExtractNatives.cpp
     minecraft/launch/ExtractNatives.h
+    minecraft/launch/SnowSession.cpp
+    minecraft/launch/SnowSession.h
     minecraft/launch/LauncherPartLaunch.cpp
     minecraft/launch/LauncherPartLaunch.h
     minecraft/launch/MinecraftTarget.cpp
@@ -1603,4 +1605,10 @@ if(CLANG_FORMAT)
     )
 else()
     message(WARNING "Unable to find `clang-format`. Not creating custom target")
+endif()
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(SNOWAC_CONTAINER "${CMAKE_SOURCE_DIR}/../SnowAC-Container" CACHE PATH "Local checkout of SnowAC-Container")
+    include("${CMAKE_SOURCE_DIR}/cmake/SnowAC.cmake")
+    add_dependencies(${Launcher_Name} snowac-supervisor snowac-window NewLaunch NewLaunchLegacy JavaCheck)
 endif()

@@ -117,7 +117,9 @@ Result<ModPlatform::IndexedVersion> FlameMod::loadIndexedPackVersion(const QJson
         if (hashTypes.contains(hashAlgo)) {
             TRY_INTO(file.hash, Json::requireString(hashEntry, "value"))
             file.hashType = hashAlgo;
-            break;
+            // The API does not guarantee that SHA-1 precedes the legacy MD5.
+            if (hashAlgo == "sha1")
+                break;
         }
     }
 
