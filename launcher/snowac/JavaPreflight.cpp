@@ -15,8 +15,35 @@ namespace SnowSession {
 namespace {
 constexpr qint64 maxReply = 4096;
 const auto invalidReply = QStringLiteral("SnowAC · Resposta inválida ao conferir o Java. Repare a instalação do SnowAC.");
-const auto checkFailed = QStringLiteral(
-    "SnowAC · O supervisor não confirmou a publicação e o Java. Selecione o Temurin 21 desta publicação ou repare a instalação do SnowAC.");
+const auto checkFailed = QStringLiteral("SnowAC · O supervisor não concluiu a verificação do Java. Confira a instalação do SnowAC.");
+
+QString selectionError(JavaPreflight::Source source)
+{
+    const auto action = source == JavaPreflight::Source::Instance
+                            ? QStringLiteral("O Java da instância tem prioridade sobre o global. Em Editar → Configurações → Java, ")
+                            : QStringLiteral("A instância usa o Java global. Em Configurações → Java, ");
+    return QStringLiteral("SnowAC · Java incompatível ou inacessível. ") + action +
+           QStringLiteral("selecione o bin/java do Temurin 21.0.13.1+2 para Linux x86_64.");
+}
+
+QString preflightError(int code, JavaPreflight::Source source)
+{
+    // These statuses are local to --prism-preflight-v1. Never display process output or paths.
+    switch (code) {
+        case 65:
+            return selectionError(source);
+        case 78:
+            return QStringLiteral(
+                "SnowAC · O supervisor recusou a publicação ou as permissões do ambiente. "
+                "Use uma sessão sem privilégios e confira a instalação do SnowAC.");
+        case 1:
+            return QStringLiteral("SnowAC · Falha ao preparar a verificação do Java. Confira o espaço livre e as permissões em /tmp.");
+        case 130:
+            return QStringLiteral("SnowAC · Verificação do Java interrompida. Tente novamente.");
+        default:
+            return checkFailed;
+    }
+}
 }  // namespace
 
 JavaPreflight::JavaPreflight() : m_process(new QProcess(this))
@@ -56,7 +83,7 @@ JavaPreflight::~JavaPreflight()
     SupervisorStop::request(*m_process);
 }
 
-void JavaPreflight::start(const QDir& installation, const QString& java, int timeoutMs)
+void JavaPreflight::start(const QDir& installation, const QString& java, Source source, int timeoutMs)
 {
     if (m_process->state() != QProcess::NotRunning)
         return;
@@ -67,9 +94,10 @@ void JavaPreflight::start(const QDir& installation, const QString& java, int tim
         emit failed(error);
         return;
     }
+    m_source = source;
     m_java = FS::ResolveExecutable(java);
     if (m_java.isEmpty() || !QFileInfo(m_java).isFile()) {
-        emit failed(QStringLiteral("SnowAC · Selecione o executável bin/java do Temurin 21 desta publicação nas configurações de Java."));
+        emit failed(selectionError(m_source));
         return;
     }
     QProcessEnvironment environment;
@@ -109,8 +137,12 @@ void JavaPreflight::finish(int code, QProcess::ExitStatus status)
         emit cancelled();
         return;
     }
-    if (!m_failure.isEmpty() || status != QProcess::NormalExit || code != 0) {
+    if (!m_failure.isEmpty() || status != QProcess::NormalExit) {
         emit failed(m_failure.isEmpty() ? checkFailed : m_failure);
+        return;
+    }
+    if (code != 0) {
+        emit failed(preflightError(code, m_source));
         return;
     }
     const auto reply = m_process->read(maxReply + 1);

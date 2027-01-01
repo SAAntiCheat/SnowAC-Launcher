@@ -13,9 +13,11 @@ inline constexpr auto javaPathProperty = "snowacJavaPath";
 class JavaPreflight final : public QObject {
     Q_OBJECT
    public:
+    enum class Source { Global, Instance };
+
     JavaPreflight();
     ~JavaPreflight() override;
-    void start(const QDir& installation, const QString& java, int timeoutMs = 90000);
+    void start(const QDir& installation, const QString& java, Source source = Source::Global, int timeoutMs = 90000);
     void cancel();
 
    signals:
@@ -29,6 +31,7 @@ class JavaPreflight final : public QObject {
 
     QTimer m_timer;
     QProcess* const m_process;
+    Source m_source = Source::Global;
     QString m_java;
     QString m_failure;
     bool m_cancelled = false;

@@ -123,7 +123,52 @@ printf 'diagnostic only\n' >&2
         QSignalSpy failure(&preflight, &SnowSession::JavaPreflight::failed);
         preflight.start(installation, installation.filePath("missing"));
         QCOMPARE(failure.size(), 1);
-        QVERIFY(failure.first().first().toString().contains("bin/java"));
+        const auto reason = failure.first().first().toString();
+        QVERIFY(reason.contains("bin/java"));
+        QVERIFY(reason.contains("Temurin 21.0.13.1+2"));
+        QVERIFY(reason.contains("global"));
+        QVERIFY(!reason.contains(temp.path()));
+    }
+
+    void javaDiagnostics_data()
+    {
+        QTest::addColumn<int>("code");
+        QTest::addColumn<bool>("overridden");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("instance Java") << 65 << true << QStringLiteral("Editar → Configurações → Java");
+        QTest::newRow("global Java") << 65 << false << QStringLiteral("usa o Java global");
+        QTest::newRow("publication") << 78 << true << QStringLiteral("recusou a publicação");
+        QTest::newRow("preparation") << 1 << true << QStringLiteral("/tmp");
+        QTest::newRow("interrupted") << 130 << false << QStringLiteral("interrompida");
+        QTest::newRow("unknown") << 42 << false << QStringLiteral("não concluiu");
+    }
+
+    void javaDiagnostics()
+    {
+        QFETCH(int, code);
+        QFETCH(bool, overridden);
+        QFETCH(QString, expected);
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QDir installation(temp.path());
+        // Even valid-looking output is unusable when the check failed.
+        const auto script = "#!/bin/sh\nprintf '%s\\n' '" + validMetadata + "'\necho private >&2\nexit " + QByteArray::number(code) + "\n";
+        QVERIFY(installFixture(installation, script));
+        SnowSession::JavaPreflight preflight;
+        QSignalSpy success(&preflight, &SnowSession::JavaPreflight::validated);
+        QSignalSpy failure(&preflight, &SnowSession::JavaPreflight::failed);
+        using Source = SnowSession::JavaPreflight::Source;
+        preflight.start(installation, installation.filePath("java 21/bin/java"), overridden ? Source::Instance : Source::Global);
+        QVERIFY(failure.wait(5000));
+        QCOMPARE(success.size(), 0);
+        QCOMPARE(failure.size(), 1);
+        const auto reason = failure.first().first().toString();
+        QVERIFY2(reason.contains(expected), qPrintable(reason));
+        QCOMPARE(reason.contains("bin/java do Temurin 21.0.13.1+2"), code == 65);
+        QCOMPARE(reason.contains("Editar"), code == 65 && overridden);
+        QCOMPARE(reason.contains("recusou a publicação"), code == 78);
+        QVERIFY(!reason.contains("private"));
+        QVERIFY(!reason.contains(temp.path()));
     }
 
     void interruptedJava()
@@ -137,7 +182,7 @@ printf 'diagnostic only\n' >&2
         QSignalSpy success(&preflight, &SnowSession::JavaPreflight::validated);
         QSignalSpy failure(&preflight, &SnowSession::JavaPreflight::failed);
         QSignalSpy cancelled(&preflight, &SnowSession::JavaPreflight::cancelled);
-        preflight.start(installation, java, 25);
+        preflight.start(installation, java, SnowSession::JavaPreflight::Source::Global, 25);
         QVERIFY(failure.wait(2000));
         QVERIFY(failure.first().first().toString().contains("expirou"));
         preflight.start(installation, java);

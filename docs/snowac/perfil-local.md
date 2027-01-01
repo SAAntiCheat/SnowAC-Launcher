@@ -14,6 +14,15 @@ Use uma instalação completa do SnowAC. O botão **Iniciar** precisa do supervi
 
 Os dados padrão ficam em `$XDG_DATA_HOME/SnowAC-Prism`, normalmente `~/.local/share/SnowAC-Prism`. A opção `-d` e a variável `SNOWAC_PRISM_DATA_DIR` permitem usar outra raiz. O Prism original e o antigo diretório SnowAC permanecem independentes. Não abra o mesmo mundo em duas instâncias ao mesmo tempo.
 
+## Se a abertura parar na conferência do Java
+
+- **Java da instância**. Abra **Editar → Configurações → Java**. Em **Instalação do Java**, selecione o executável `bin/java` do **Temurin 21.0.13.1+2 para Linux x86_64**. Essa seleção tem prioridade sobre a global. Se o Temurin correto já estiver definido globalmente, desmarque a substituição da instância para herdá-lo.
+- **Java global**. Abra **Configurações → Java** e selecione o mesmo Temurin. Para mudar apenas uma instância, configure a substituição nela. Outra distribuição do Java 21 pode passar no teste comum do Prism e ser recusada pelo SnowAC, que confere os arquivos exatos da publicação.
+- **Publicação ou permissões recusadas**. Use uma sessão normal de usuário e confira a instalação completa com o distribuidor. Preserve o histórico da instalação.
+- **Falha ao preparar a verificação**. Confira o espaço livre e o acesso ao diretório temporário `/tmp`.
+
+Salve as configurações e tente iniciar novamente. O launcher não troca de JDK após uma recusa. A opção de ignorar a compatibilidade do Java no Prism não desativa a conferência do SnowAC.
+
 ## Dados e encerramento da sessão
 
 O jogo recebe uma raiz temporária em `tmpfs` a cada abertura. Das gravações feitas durante a sessão, só persistem `options.txt`, `config/`, `logs/`, `saves/`, `screenshots/` e a pasta `.snowac-home/` da instância. Arquivos que o jogo ou um mod criar em outros locais dessa raiz desaparecem ao encerrar. O launcher mantém os downloads e os metadados da instância separadamente.
@@ -57,6 +66,8 @@ Se o javac padrão já não suporta `-source 7`, indique `Java_JAVAC_EXECUTABLE`
 O [Prism](../../launcher/minecraft/MinecraftInstance.cpp) verifica a presença do executável local `snowac-container` e dos arquivos da instalação antes de preparar a instância. [SnowSession](../../launcher/minecraft/launch/SnowSession.cpp) repete essa conferência ao montar a chamada. O launcher interrompe a abertura quando encontra um item ausente ou um link simbólico. A interface não escolhe chaves, não cria o estado de confiança e não decide se uma assinatura é válida.
 
 Após ler os metadados da instância, o [passo de verificação do Java](../../launcher/snowac/JavaPreflight.cpp) chama `snowac-container --prism-preflight-v1 <caminho-do-java>`. O supervisor confere a publicação e os arquivos do runtime sem executar o Java selecionado. O Prism usa a versão e a arquitetura devolvidas na conferência de compatibilidade da instância. Uma recusa, resposta inválida, troca de caminho, interrupção ou espera superior a 90 segundos interrompe a abertura. O teste manual do Java nas preferências é uma operação separada.
+
+Nessa etapa, a saída 65 indica um problema com o JDK selecionado, 78 indica recusa da publicação ou do ambiente, 1 indica falha operacional e 130 indica interrupção. O launcher só aceita metadados com saída normal e código 0. Ele usa mensagens locais e omite os detalhes enviados pelo processo em caso de falha.
 
 [LauncherPartLaunch](../../launcher/minecraft/launch/LauncherPartLaunch.cpp) usa exclusivamente `snowac-container --prism-jni-verified-v1` no Linux. O supervisor valida a publicação, prepara o ambiente e libera a JVM do jogo. Uma recusa encerra a tentativa. O script de lançamento e os comandos de controle seguem pela entrada padrão. Tokens Microsoft ficam no launcher. A validação da publicação não concede acesso competitivo.
 

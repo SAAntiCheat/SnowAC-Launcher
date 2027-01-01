@@ -158,7 +158,10 @@ class CheckSnowJava final : public LaunchStep {
     void executeTask() override
     {
         emit logLine("SnowAC · Conferindo o Java com o supervisor local.", MessageLevel::Launcher);
-        m_preflight.start(QDir(QCoreApplication::applicationDirPath()), m_parent->instance()->settings()->get("JavaPath").toString());
+        const auto settings = m_parent->instance()->settings();
+        using Source = SnowSession::JavaPreflight::Source;
+        const auto source = settings->get("OverrideJavaLocation").toBool() ? Source::Instance : Source::Global;
+        m_preflight.start(QDir(QCoreApplication::applicationDirPath()), settings->get("JavaPath").toString(), source);
     }
 
     bool abort() override
