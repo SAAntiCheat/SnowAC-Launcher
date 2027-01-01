@@ -402,8 +402,12 @@ void LaunchController::launchInstance()
     // Prepend Online and Auth Status
 #ifdef Q_OS_LINUX
     const auto mode = m_actualLaunchMode == LaunchMode::Demo ? "demo" : "offline";
-    m_launcher->prependStep(
-        makeShared<TextPrint>(m_launcher, QString("SnowAC · Preparando a sessão %1.\n").arg(mode), MessageLevel::Launcher));
+    m_launcher->prependStep(makeShared<TextPrint>(
+        m_launcher,
+        QString("SnowAC · Preparando a sessão %1 de Minecraft 1.21.11 com Fabric e Temurin 21.\n"
+                "Somente mods aprovados. Pacotes de recursos e shaders adicionais ficam indisponíveis nesta sessão.\n")
+            .arg(mode),
+        MessageLevel::Launcher));
 #else
     QString online_mode;
     if (m_actualLaunchMode == LaunchMode::Normal) {

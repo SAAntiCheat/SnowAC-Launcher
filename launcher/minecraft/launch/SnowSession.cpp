@@ -88,9 +88,11 @@ QString SnowSession::configureSupervisor(QProcess& process, const QDir& installa
 
 QString SnowSession::publicationFailure(int exitCode)
 {
-    // The supervisor reserves 78 for a refusal before starting the game.
+    // A publication can be refused at startup or during play, for example after revocation.
     if (exitCode == 78)
-        return QStringLiteral("SnowAC · O supervisor recusou a publicação. Atualize ou repare a instalação do SnowAC antes de jogar.");
+        return QStringLiteral(
+            "SnowAC · O supervisor recusou a publicação na abertura ou durante a sessão. "
+            "Atualize ou repare a instalação do SnowAC e tente novamente.");
     return {};
 }
 

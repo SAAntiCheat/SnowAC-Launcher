@@ -2,7 +2,7 @@
 
 Fork público de [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher) mantido pela [SnowAnticheat](https://github.com/SnowAnticheat). Este projeto é independente, sem afiliação ou endosso do Prism Launcher, Mojang ou Microsoft.
 
-**Linux e Wayland.** O [guia de execução](docs/snowac/perfil-local.md) explica como compilar a interface do Prism com o SnowAC-Container. O Prism gerencia contas, instâncias, versões, Java, mods e console. O jogo usa uma sessão local com isolamento parcial, áudio via PipeWire ou PulseAudio e sem acesso à rede. A integração competitiva continua pendente.
+**Perfil offline para Linux x86_64 e Wayland.** Esta revisão usa Minecraft Java Edition 1.21.11, Fabric e Temurin 21. A sessão aceita apenas mods aprovados pela publicação assinada. Pacotes de recursos e shaders adicionais ficam indisponíveis. O [guia de execução](docs/snowac/perfil-local.md) explica a instalação, a configuração e os limites do isolamento.
 
 ## Por onde começar
 
@@ -11,9 +11,9 @@ Fork público de [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher
 - [Documentação integral do SnowAC](https://github.com/SnowAnticheat/SnowAC-Project/blob/main/docs/Launcher-Client-e-Anticheat.md) e [mapa dos projetos](https://github.com/SnowAnticheat/SnowAC-Project) · acesso da equipe
 - [Build do projeto base](https://prismlauncher.org/wiki/development/build-instructions) e [README original](README.upstream.md)
 
-## Fluxo previsto
+## Como funciona
 
-O jogador escolhe uma instância e solicita a abertura. O launcher coordena a preparação e exibe o estado informado pela supervisão local. A proteção deve começar antes da JVM e funcionar em servidores sem plugin. A admissão em uma fila integrada cabe ao servidor.
+O Prism gerencia a instância e pode baixar os arquivos do jogo. O supervisor local confere a publicação e o Java antes de iniciar a JVM sem rede. Uma recusa impede a abertura ou encerra a sessão em andamento. O isolamento é parcial e se limita à sessão do jogo. A verificação não atesta a integridade do computador nem concede acesso competitivo.
 
 | Camada | Pontos de leitura no fork |
 | --- | --- |

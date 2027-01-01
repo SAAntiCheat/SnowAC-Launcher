@@ -165,7 +165,10 @@ printf 'diagnostic only\n' >&2
         QVERIFY(process.waitForFinished(5000));
         QCOMPARE(process.exitStatus(), QProcess::NormalExit);
         QCOMPARE(process.exitCode(), 78);
-        QVERIFY(SnowSession::publicationFailure(process.exitCode()).contains("repare"));
+        const auto message = SnowSession::publicationFailure(process.exitCode());
+        QVERIFY(message.contains("abertura"));
+        QVERIFY(message.contains("durante a sessão"));
+        QVERIFY(message.contains("repare"));
         QVERIFY(SnowSession::publicationFailure(0).isEmpty());
         QVERIFY(SnowSession::publicationFailure(1).isEmpty());
     }

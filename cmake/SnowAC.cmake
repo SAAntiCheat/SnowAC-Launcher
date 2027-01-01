@@ -25,10 +25,11 @@ add_executable(snowac-window "${SNOWAC_CONTAINER}/examples/minecraft/prism_windo
 set_target_properties(snowac-window PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 target_link_libraries(snowac-window PRIVATE X11::X11 X11::Xfixes)
 
+# Keep the installed supervisor restricted to Prism even if the executable is renamed.
 # Cargo tracks changes to the external checkout, including include_str! inputs.
 set(supervisor "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/snowac-container")
 add_custom_target(snowac-supervisor
-    COMMAND "${SNOWAC_CARGO}" build --locked --release --example minecraft
+    COMMAND "${SNOWAC_CARGO}" build --locked --release --example minecraft --features prism-only
             --target-dir "${SNOWAC_CONTAINER}/target"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${SNOWAC_CONTAINER}/target/release/examples/minecraft" "${supervisor}"
