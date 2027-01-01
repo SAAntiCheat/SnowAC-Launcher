@@ -61,6 +61,9 @@
 ModFolderModel::ModFolderModel(const QDir& dir, MinecraftInstance* instance, bool isIndexed, bool createDir, QString id, QObject* parent)
     : ResourceFolderModel(QDir(dir), instance, isIndexed, createDir, parent), m_id{ id }
 {
+#ifdef Q_OS_LINUX
+    m_isIndexed = true;
+#endif
     m_columnNames = QStringList({ "Enable", "Name", "Version", "Last Modified", "Provider", "Size", "Side", "Loaders", "Minecraft Versions",
                                   "Release Type", "Requires", "Required By", "File Name" });
     m_columnNamesTranslated =

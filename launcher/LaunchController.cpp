@@ -87,7 +87,7 @@ void LaunchController::decideAccount()
     auto* accounts = APPLICATION->accounts();
     const auto instanceAccountId = m_instance->settings()->get("InstanceAccountId").toString();
     const auto instanceAccountIndex = accounts->findAccountByProfileId(instanceAccountId);
-    if (instanceAccountIndex == -1 || instanceAccountId.isEmpty()) {
+    if (!m_instance->settings()->get("UseAccountForInstance").toBool() || instanceAccountIndex == -1 || instanceAccountId.isEmpty()) {
         m_accountToUse = accounts->defaultAccount();
     } else {
         m_accountToUse = accounts->at(instanceAccountIndex);
@@ -96,15 +96,14 @@ void LaunchController::decideAccount()
     if (!accounts->anyAccountIsValid()) {
         // Tell the user they need to log in at least one account in order to play.
         auto reply = CustomMessageBox::selectable(m_parentWidget, tr("No Accounts"),
-                                                  tr("In order to play Minecraft, you must have at least one Microsoft "
-                                                     "account which owns Minecraft logged in. "
-                                                     "Would you like to open the account manager to add an account now?"),
+                                                  tr("Would you like to open the account manager to add an account now?"),
                                                   QMessageBox::Information, QMessageBox::Yes | QMessageBox::No)
                          ->exec();
 
         if (reply == QMessageBox::Yes) {
             // Open the account manager.
             APPLICATION->ShowGlobalSettings(m_parentWidget, "accounts");
+            m_accountToUse = accounts->defaultAccount();
         } else if (reply == QMessageBox::No) {
             // Do not open "profile select" dialog.
             return;
@@ -135,6 +134,13 @@ LaunchDecision LaunchController::decideLaunchMode()
         return LaunchDecision::Continue;
     }
 
+#ifdef Q_OS_LINUX
+    // A local profile can update files through Prism. The game stays offline.
+    if (m_accountToUse->accountType() == AccountType::Offline) {
+        m_actualLaunchMode = m_wantedLaunchMode;
+        return LaunchDecision::Continue;
+    }
+#endif
     const auto* accounts = APPLICATION->accounts();
     MinecraftAccountPtr accountToCheck = nullptr;
 
@@ -395,6 +401,9 @@ void LaunchController::launchInstance()
 
     // Prepend Online and Auth Status
     QString online_mode;
+#ifdef Q_OS_LINUX
+    online_mode = m_actualLaunchMode == LaunchMode::Demo ? "demo" : "offline (SnowAC)";
+#else
     if (m_actualLaunchMode == LaunchMode::Normal) {
         online_mode = "online";
 
@@ -406,6 +415,7 @@ void LaunchController::launchInstance()
         online_mode = m_actualLaunchMode == LaunchMode::Demo ? "demo" : "offline";
     }
 
+#endif
     m_launcher->prependStep(makeShared<TextPrint>(m_launcher, "Launched instance in " + online_mode + " mode\n", MessageLevel::Launcher));
 
     // Prepend Version

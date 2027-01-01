@@ -982,7 +982,14 @@ void ResourceFolderModel::applyUpdates(QSet<QString>& currentSet, QSet<QString>&
             auto& newResource = newResources[kept];
             const auto& currentResource = m_resources.at(row);
 
-            if (newResource->dateTimeChanged() == currentResource->dateTimeChanged()) {
+            // A catalog index can arrive after the file watcher has already
+            // reported the JAR. Refresh the provider even when its mtime is unchanged.
+            const auto previous = currentResource->metadata();
+            const auto next = newResource->metadata();
+            const bool sameIndex = (!previous && !next) ||
+                                   (previous && next && previous->provider == next->provider && previous->projectId == next->projectId &&
+                                    previous->fileId == next->fileId && previous->hash == next->hash && previous->lockUpdate == next->lockUpdate);
+            if (sameIndex && newResource->dateTimeChanged() == currentResource->dateTimeChanged()) {
                 // no significant change
                 bool hadIssues = currentResource->hasIssues();
                 currentResource->updateIssues(m_instance);

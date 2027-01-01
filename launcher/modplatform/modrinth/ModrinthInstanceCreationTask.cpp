@@ -9,6 +9,7 @@
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 
+#include "minecraft/launch/SnowSession.h"
 #include "minecraft/mod/Mod.h"
 #include "modplatform/EnsureMetadataTask.h"
 #include "modplatform/helpers/OverrideUtils.h"
@@ -259,6 +260,16 @@ void ModrinthCreationTask::createInstance()
             return;
         }
         if (fileName.startsWith("mods/")) {
+#ifdef Q_OS_LINUX
+            // Do not accept a third-party fallback for a catalog mod.
+            file.downloads.removeIf([](const QUrl& url) {
+                return !SnowSession::catalogUrl(ModPlatform::ResourceProvider::MODRINTH, url);
+            });
+            if (file.downloads.isEmpty()) {
+                emitFailed(tr("SnowAC requires a Modrinth download for %1.").arg(fileName));
+                return;
+            }
+#endif
             auto* mod = new Mod(filePath);
             ModDetails d;
             d.mod_id = filePath;
@@ -529,6 +540,18 @@ void ModrinthCreationTask::setManagedPack(BaseInstance* instance)
 
 void ModrinthCreationTask::finishInstall()
 {
+#ifdef Q_OS_LINUX
+    // Only downloaded files enter m_resources. Match the verified manifest
+    // digest to the version returned by Modrinth before authorizing it.
+    for (auto it = m_resources.cbegin(); it != m_resources.cend(); ++it) {
+        const auto metadata = it.value()->metadata();
+        if (!metadata || metadata->hashFormat != "sha512" || metadata->hash.toLower() != it.key().toLower() ||
+            !SnowSession::recordDownload(*metadata, metadata->url)) {
+            emitFailed(tr("SnowAC could not verify %1 through Modrinth.").arg(it.value()->fileinfo().fileName()));
+            return;
+        }
+    }
+#endif
     // Update information of the already installed instance, if any.
     if (m_oldInstance) {
         setAbortable(false);

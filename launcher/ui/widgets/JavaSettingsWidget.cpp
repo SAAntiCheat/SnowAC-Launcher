@@ -331,6 +331,9 @@ void JavaSettingsWidget::saveSettings()
     }
 
     if (memory) {
+        // Commit any in-progress spin box edits before Launch can read the instance.
+        m_ui->minMemSpinBox->interpretText();
+        m_ui->maxMemSpinBox->interpretText();
         int min = m_ui->minMemSpinBox->value();
         int max = m_ui->maxMemSpinBox->value();
         if (min < max) {

@@ -157,7 +157,7 @@ void Resource::updateIssues(const MinecraftInstance* inst)
 {
     m_issues.clear();
 
-    if (m_metadata == nullptr) {
+    if (!inst || !m_metadata) {
         return;
     }
 

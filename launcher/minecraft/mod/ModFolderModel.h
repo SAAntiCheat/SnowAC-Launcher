@@ -78,6 +78,13 @@ class ModFolderModel : public ResourceFolderModel {
 
     QString id() const override { return m_id; }
 
+#ifdef Q_OS_LINUX
+    // Catalog tasks download directly to the instance. Reject local file imports.
+    bool installResource(QString) override { return false; }
+    void installResourceWithFlameMetadata(const QString&, ModPlatform::IndexedVersion&) override {}
+    Qt::DropActions supportedDropActions() const override { return Qt::IgnoreAction; }
+#endif
+
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
 
     QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override;

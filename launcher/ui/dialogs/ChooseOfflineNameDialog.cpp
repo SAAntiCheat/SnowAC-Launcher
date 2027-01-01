@@ -23,6 +23,32 @@
 
 #include "ui_ChooseOfflineNameDialog.h"
 
+#include "Application.h"
+#include "minecraft/auth/AccountList.h"
+#include <QMessageBox>
+
+bool ChooseOfflineNameDialog::addOfflineProfile(QWidget* parent)
+{
+    ChooseOfflineNameDialog dialog(tr("Please enter your desired username to add your offline account."), parent);
+    auto* accounts = APPLICATION->accounts();
+    while (dialog.exec() == QDialog::Accepted) {
+        const auto name = dialog.getUsername().trimmed();
+        if (name.isEmpty() || accounts->getAccountByProfileName(name)) {
+            QMessageBox::warning(parent, tr("Offline"), tr("Choose a unique, non-empty player name."));
+            continue;
+        }
+        const auto account = MinecraftAccount::createOffline(name);
+        if (!account)
+            return false;
+        account->login()->start();
+        accounts->addAccount(account);
+        if (accounts->count() == 1)
+            accounts->setDefaultAccount(account);
+        return true;
+    }
+    return false;
+}
+
 ChooseOfflineNameDialog::ChooseOfflineNameDialog(const QString& message, QWidget* parent)
     : QDialog(parent), ui(new Ui::ChooseOfflineNameDialog)
 {

@@ -87,6 +87,7 @@
 #include <launch/LaunchTask.h>
 #include <minecraft/MinecraftInstance.h>
 #include <minecraft/auth/AccountList.h>
+#include "ui/dialogs/ChooseOfflineNameDialog.h"
 #include <net/ApiRequest.h>
 #include <net/NetJob.h>
 #include <news/NewsChecker.h>
@@ -725,6 +726,11 @@ void MainWindow::repopulateAccountsMenu()
 
     ui->accountsMenu->addSeparator();
     ui->accountsMenu->addAction(ui->actionManageSkins);
+#ifdef Q_OS_LINUX
+    auto* addLocal = new QAction(QCoreApplication::translate("AccountListPage", "Add &Offline"), accountsButtonMenu);
+    connect(addLocal, &QAction::triggered, this, [this] { ChooseOfflineNameDialog::addOfflineProfile(this); });
+    ui->accountsMenu->addAction(addLocal);
+#endif
     ui->accountsMenu->addAction(ui->actionManageAccounts);
 
     accountsButtonMenu->addActions(ui->accountsMenu->actions());

@@ -40,6 +40,8 @@
 #include "ui_MinecraftSettingsWidget.h"
 
 #include <QFileDialog>
+#include <QSpinBox>
+#include <QThread>
 #include "Application.h"
 #include "BuildConfig.h"
 #include "Json.h"
@@ -153,6 +155,30 @@ MinecraftSettingsWidget::MinecraftSettingsWidget(MinecraftInstance* instance, QW
 
 #if !defined(Q_OS_LINUX)
     m_ui->perfomanceGroupBox->hide();
+#else
+    auto* performance = m_ui->perfomanceGroupBox;
+    // The fork-specific strings are absent from Prism's downloadable language packs.
+    const bool pt = APPLICATION->settings()->get("Language").toString().startsWith("pt", Qt::CaseInsensitive);
+    performance->setTitle(pt ? QStringLiteral("SnowAC · Desempenho do container") : tr("SnowAC · Container performance"));
+    m_ui->enableFeralGamemodeCheck->setToolTip(pt ? QStringLiteral("Ativa o GameMode do Linux para a JVM enquanto o Minecraft estiver aberto.")
+                                                  : tr("Register the Minecraft JVM with Linux GameMode while the game is running."));
+    auto* processors = new QSpinBox(performance);
+    processors->setObjectName("snowacJavaProcessors");
+    processors->setRange(0, qMax(1, QThread::idealThreadCount()));
+    processors->setSpecialValueText(pt ? QStringLiteral("Automático") : tr("Automatic"));
+    processors->setToolTip(pt ? QStringLiteral("Define quantos processadores o Java 8u191+ ou 10+ reconhece. Não reserva núcleos.")
+                              : tr("Sets the processor count seen by Java 8u191+ or 10+. Does not reserve CPU cores."));
+    auto* label = new QLabel(pt ? QStringLiteral("Processadores disponíveis para o Java") : tr("Processors available to Java"), performance);
+    label->setBuddy(processors);
+    auto* row = new QHBoxLayout;
+    row->addWidget(label);
+    row->addStretch();
+    row->addWidget(processors);
+    m_ui->verticalLayout_13->addLayout(row);
+    auto* hint = new QLabel(pt ? QStringLiteral("As alterações valem na próxima inicialização. Ajuste a memória nas configurações do Java.")
+                               : tr("Changes apply on the next launch. Adjust memory in the Java settings."), performance);
+    hint->setWordWrap(true);
+    m_ui->verticalLayout_13->addWidget(hint);
 #endif
 
     if (!(APPLICATION->capabilities() & Application::SupportsGameMode)) {
@@ -254,6 +280,9 @@ void MinecraftSettingsWidget::loadSettings()
     // Performance
     m_ui->perfomanceGroupBox->setChecked(m_instance == nullptr || settings->get("OverridePerformance").toBool());
     m_ui->enableFeralGamemodeCheck->setChecked(settings->get("EnableFeralGamemode").toBool());
+#ifdef Q_OS_LINUX
+    m_ui->perfomanceGroupBox->findChild<QSpinBox*>("snowacJavaProcessors")->setValue(settings->get("SnowACJavaProcessors").toInt());
+#endif
     m_ui->enableMangoHud->setChecked(settings->get("EnableMangoHud").toBool());
     m_ui->useDiscreteGpuCheck->setChecked(settings->get("UseDiscreteGpu").toBool());
     m_ui->useZink->setChecked(settings->get("UseZink").toBool());
@@ -351,6 +380,8 @@ void MinecraftSettingsWidget::saveSettings()
     }
 
     if (window) {
+        m_ui->windowWidthSpinBox->interpretText();
+        m_ui->windowHeightSpinBox->interpretText();
         settings->set("LaunchMaximized", m_ui->maximizedCheckBox->isChecked());
         settings->set("MinecraftWinWidth", m_ui->windowWidthSpinBox->value());
         settings->set("MinecraftWinHeight", m_ui->windowHeightSpinBox->value());
@@ -438,11 +469,17 @@ void MinecraftSettingsWidget::saveSettings()
 
     if (performance) {
         settings->set("EnableFeralGamemode", m_ui->enableFeralGamemodeCheck->isChecked());
+#ifdef Q_OS_LINUX
+        auto* processors = m_ui->perfomanceGroupBox->findChild<QSpinBox*>("snowacJavaProcessors");
+        processors->interpretText();
+        settings->set("SnowACJavaProcessors", processors->value());
+#endif
         settings->set("EnableMangoHud", m_ui->enableMangoHud->isChecked());
         settings->set("UseDiscreteGpu", m_ui->useDiscreteGpuCheck->isChecked());
         settings->set("UseZink", m_ui->useZink->isChecked());
     } else {
         settings->reset("EnableFeralGamemode");
+        settings->reset("SnowACJavaProcessors");
         settings->reset("EnableMangoHud");
         settings->reset("UseDiscreteGpu");
         settings->reset("UseZink");
@@ -495,13 +532,13 @@ void MinecraftSettingsWidget::saveSettings()
         bool useAccountForInstance = m_ui->instanceAccountGroupBox->isChecked();
         settings->set("UseAccountForInstance", useAccountForInstance);
         if (useAccountForInstance) {
-            int accountIndex = m_ui->instanceAccountSelector->currentIndex();
-
-            if (accountIndex != -1) {
-                const MinecraftAccountPtr account = APPLICATION->accounts()->at(accountIndex);
-                if (account != nullptr) {
-                    settings->set("InstanceAccountId", account->profileId());
-                }
+            // The account list may have been reordered or edited while this page was open.
+            const auto id = m_ui->instanceAccountSelector->currentData().toString();
+            if (!id.isEmpty() && APPLICATION->accounts()->findAccountByProfileId(id) >= 0) {
+                settings->set("InstanceAccountId", id);
+            } else {
+                settings->reset("InstanceAccountId");
+                settings->set("UseAccountForInstance", false);
             }
         } else {
             settings->reset("InstanceAccountId");
@@ -556,7 +593,7 @@ void MinecraftSettingsWidget::updateAccountsMenu(SettingsObject& settings) const
             face = QIcon::fromTheme("noaccount");
         }
 
-        m_ui->instanceAccountSelector->addItem(face, account->profileName(), i);
+        m_ui->instanceAccountSelector->addItem(face, account->profileName(), account->profileId());
         if (i == accountIndex) {
             m_ui->instanceAccountSelector->setCurrentIndex(i);
         }
