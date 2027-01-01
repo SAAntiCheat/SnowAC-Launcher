@@ -2,7 +2,7 @@
 
 Fork público de [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher) mantido pela [SnowAnticheat](https://github.com/SnowAnticheat). Este projeto é independente, sem afiliação ou endosso do Prism Launcher, Mojang ou Microsoft.
 
-**Perfil local Linux e Wayland.** O [guia de execução](docs/snowac/perfil-local.md) explica como iniciar o Minecraft Java 1.21.11 para um jogador no SnowAC-Container, manter mundos por instância e instalar mods Fabric a partir dos catálogos. A interface [Qt 6](launcher/snowac) usa o laboratório do Container e indica proteção parcial. A integração competitiva continua pendente.
+**Linux e Wayland.** O [guia de execução](docs/snowac/perfil-local.md) explica como compilar a interface do Prism com o SnowAC-Container. O Prism gerencia contas, instâncias, versões, Java, mods e console. O jogo usa uma sessão local com isolamento parcial, áudio via PipeWire ou PulseAudio e sem acesso à rede. A integração competitiva continua pendente.
 
 ## Por onde começar
 
