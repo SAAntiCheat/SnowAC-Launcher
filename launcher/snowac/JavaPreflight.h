@@ -28,7 +28,7 @@ class JavaPreflight final : public QObject {
     void finish(int code, QProcess::ExitStatus status);
 
     QTimer m_timer;
-    QProcess m_process;
+    QProcess* const m_process;
     QString m_java;
     QString m_failure;
     bool m_cancelled = false;

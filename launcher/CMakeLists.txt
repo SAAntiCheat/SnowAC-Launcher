@@ -1608,7 +1608,9 @@ else()
 endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    target_sources(Launcher_logic PRIVATE snowac/JavaPreflight.cpp snowac/JavaPreflight.h)
+    target_sources(Launcher_logic PRIVATE
+        snowac/JavaPreflight.cpp snowac/JavaPreflight.h
+        snowac/SupervisorStop.cpp snowac/SupervisorStop.h)
     set(SNOWAC_CONTAINER "${CMAKE_SOURCE_DIR}/../SnowAC-Container" CACHE PATH "Local checkout of SnowAC-Container")
     include("${CMAKE_SOURCE_DIR}/cmake/SnowAC.cmake")
     add_dependencies(${Launcher_Name} snowac-supervisor snowac-jni snowac-window NewLaunch NewLaunchLegacy JavaCheck)

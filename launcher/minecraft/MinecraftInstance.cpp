@@ -105,6 +105,7 @@
 #ifdef Q_OS_LINUX
 #include "LibraryUtils.h"
 #include "snowac/JavaPreflight.h"
+#include "snowac/SupervisorStop.h"
 
 namespace {
 // Report an incomplete installation in the instance console before updates or Java checks.
@@ -133,7 +134,10 @@ class CheckSnowJava final : public LaunchStep {
             emit logLine(message, MessageLevel::Fatal);
             emitFailed(message);
         });
-        connect(&m_preflight, &SnowSession::JavaPreflight::cancelled, this, [this] { emitAborted(); });
+        connect(&m_preflight, &SnowSession::JavaPreflight::cancelled, this, [this] {
+            m_parent->setProperty(SnowSession::cancelledProperty, true);
+            emitAborted();
+        });
         connect(&m_preflight, &SnowSession::JavaPreflight::validated, this,
                 [this](const QString& path, const QString& version, const QString& arch, const QString& vendor) {
                     auto* instance = m_parent->instance();

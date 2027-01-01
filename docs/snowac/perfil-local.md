@@ -14,11 +14,16 @@ Use uma instalação completa do SnowAC. O botão **Iniciar** precisa do supervi
 
 Os dados padrão ficam em `$XDG_DATA_HOME/SnowAC-Prism`, normalmente `~/.local/share/SnowAC-Prism`. A opção `-d` e a variável `SNOWAC_PRISM_DATA_DIR` permitem usar outra raiz. O Prism original e o antigo diretório SnowAC permanecem independentes. Não abra o mesmo mundo em duas instâncias ao mesmo tempo.
 
+## Dados e encerramento da sessão
+
+O jogo recebe uma raiz temporária em `tmpfs` a cada abertura. Das gravações feitas durante a sessão, só persistem `options.txt`, `config/`, `logs/`, `saves/`, `screenshots/` e a pasta `.snowac-home/` da instância. Arquivos que o jogo ou um mod criar em outros locais dessa raiz desaparecem ao encerrar. O launcher mantém os downloads e os metadados da instância separadamente.
+
+Para salvar o mundo, saia pelo menu do jogo. Se precisar cancelar pelo launcher durante a conferência do Java ou durante o jogo, o launcher solicita o encerramento ao supervisor. Após cinco segundos, força a saída se o mesmo processo ainda estiver ativo. O cancelamento pode interromper gravações.
+
 ## Opções e som
 
 - Em **Configurações → Java**, ajuste a memória inicial e máxima. Para valores exclusivos de uma instância, use **Editar → Configurações → Java**, marque **Memória** e informe os valores em MiB. Ao desmarcar, a instância volta a herdar as opções globais. Reinicie o jogo para aplicar mudanças de Java, argumentos, memória ou tamanho inicial da janela.
 - O console mostra os valores de `-Xms` e `-Xmx` enviados à JVM. Esses valores controlam o heap do Java, limitado pelo perfil a 8192 MiB. A memória total do processo também inclui bibliotecas nativas e gráficos. O supervisor limita o espaço virtual do processo a 16 GiB. Deixe margem para a JVM e os drivers ao configurar o heap.
-- O jogo salva `options.txt`, `config/` e `saves/` na pasta Minecraft da instância. Cada instância também tem uma pasta `.snowac-home/` para preferências e caches dos mods. Saia pelo menu do jogo para concluir a gravação.
 - Para som, inicie o launcher na mesma sessão de usuário do PulseAudio ou do PipeWire com `pipewire-pulse`. Confira a saída padrão em `pactl info` e no menu de som do jogo. Se o serviço estiver ausente ao iniciar, o supervisor avisa no console e o jogo abre sem som. Reinicie o jogo após ativar o serviço. A variável `PULSE_SINK` do Prism permite selecionar outra saída.
 
 ## Desempenho do container

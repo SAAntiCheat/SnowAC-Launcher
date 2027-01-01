@@ -48,6 +48,7 @@
 
 #ifdef Q_OS_LINUX
 #include "snowac/JavaPreflight.h"
+#include "snowac/SupervisorStop.h"
 #endif
 
 #if defined(Q_OS_LINUX) && defined(ENABLE_GAMEMODE)
@@ -213,6 +214,10 @@ void LauncherPartLaunch::executeTask()
     auto* timer = new QTimer(this);
     timer->setInterval(150);
     connect(timer, &QTimer::timeout, this, [this, timer, remaining = 200]() mutable {
+        if (SnowSession::SupervisorStop::requested(m_process)) {
+            timer->stop();
+            return;
+        }
         if (!--remaining) {
             timer->stop();
             emit logLine(tr("SnowAC · GameMode: JVM not found. Continuing without GameMode."), MessageLevel::Warning);
@@ -251,6 +256,20 @@ void LauncherPartLaunch::executeTask()
 
 void LauncherPartLaunch::on_state(LoggedProcess::State state)
 {
+#ifdef Q_OS_LINUX
+    if (state != LoggedProcess::Starting && SnowSession::SupervisorStop::requested(m_process)) {
+        if (state == LoggedProcess::Running)
+            return;
+        m_parent->setProperty(SnowSession::cancelledProperty, true);
+        m_parent->setPid(-1);
+        m_parent->instance()->setMinecraftRunning(false);
+        if (m_parent->instance()->settings()->get("CloseAfterLaunch").toBool())
+            APPLICATION->showMainWindow();
+        emit logLine("SnowAC · Sessão cancelada.", MessageLevel::Launcher);
+        emitAborted();
+        return;
+    }
+#endif
     switch (state) {
         case LoggedProcess::FailedToStart: {
             //: Error message displayed if instace can't start
@@ -327,6 +346,10 @@ void LauncherPartLaunch::proceed()
 
 bool LauncherPartLaunch::abort()
 {
+#ifdef Q_OS_LINUX
+    mayProceed = false;
+    SnowSession::SupervisorStop::request(m_process);
+#else
     if (mayProceed) {
         mayProceed = false;
         QString launchString("abort\n");
@@ -337,5 +360,6 @@ bool LauncherPartLaunch::abort()
             m_process.kill();
         }
     }
+#endif
     return true;
 }

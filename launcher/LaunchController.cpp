@@ -60,6 +60,10 @@
 #include "tasks/Task.h"
 #include "ui/dialogs/ChooseOfflineNameDialog.h"
 
+#ifdef Q_OS_LINUX
+#include "snowac/SupervisorStop.h"
+#endif
+
 LaunchController::LaunchController() = default;
 
 void LaunchController::executeTask()
@@ -488,6 +492,15 @@ void LaunchController::onSucceeded()
 
 void LaunchController::onFailed(QString reason)
 {
+#ifdef Q_OS_LINUX
+    // LaunchTask maps all unsuccessful steps to failed, including user cancellations.
+    if (m_launcher && m_launcher->property(SnowSession::cancelledProperty).toBool()) {
+        m_instance->setCrashed(false);
+        if (isRunning())
+            emitAborted();
+        return;
+    }
+#endif
     if (m_instance->settings()->get("ShowConsoleOnError").toBool()) {
         APPLICATION->showInstanceWindow(m_instance, "console");
     }
@@ -510,11 +523,20 @@ bool LaunchController::abort()
     if (!m_launcher->canAbort()) {
         return false;
     }
+#ifdef Q_OS_LINUX
+    auto response =
+        CustomMessageBox::selectable(m_parentWidget, tr("Encerrar a sessão do SnowAC?"),
+                                     tr("O supervisor terá até cinco segundos para encerrar. O cancelamento pode interromper gravações. "
+                                        "Para salvar o mundo, saia pelo menu do jogo."),
+                                     QMessageBox::Question, QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+            ->exec();
+#else
     auto response = CustomMessageBox::selectable(m_parentWidget, tr("Kill Minecraft?"),
                                                  tr("This can cause the instance to get corrupted and should only be used if Minecraft "
                                                     "is frozen for some reason"),
                                                  QMessageBox::Question, QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes)
                         ->exec();
+#endif
     if (response == QMessageBox::Yes) {
         return m_launcher->abort();
     }

@@ -2,6 +2,7 @@
 #include "minecraft/launch/SnowSession.h"
 #include <QCryptographicHash>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
@@ -12,11 +13,18 @@
 #include "java/JavaVersion.h"
 
 #ifdef Q_OS_LINUX
+#include "LoggedProcess.h"
 #include "snowac/JavaPreflight.h"
+#include "snowac/SupervisorStop.h"
 
 namespace {
 const QByteArray launchScript("#!/bin/sh\n[ \"$1\" = --prism-jni-verified-v1 ] && [ \"$2\" = 'java 21/bin/java' ] || exit 1\nexit 78\n");
 const QByteArray validMetadata(R"({"java_version":"21.0.13.1","arch":"x86_64","vendor":"Eclipse Adoptium"})");
+const QByteArray gracefulScript(R"(#!/bin/sh
+trap 'echo stopped > stopped; exit 130' TERM
+echo ready > ready
+while :; do /usr/bin/sleep 0.02; done
+)");
 
 // Deliberately opaque contents. The UI must leave signature checks to the supervisor.
 bool installFixture(const QDir& installation, const QByteArray& script = launchScript)
@@ -137,6 +145,113 @@ printf 'diagnostic only\n' >&2
         QTRY_COMPARE_WITH_TIMEOUT(cancelled.size(), 1, 2000);
         QCOMPARE(success.size(), 0);
         QCOMPARE(failure.size(), 1);
+    }
+
+    void gracefulJavaCancellation()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QDir installation(temp.filePath("example installation"));
+        QVERIFY(installFixture(installation, gracefulScript));
+        SnowSession::JavaPreflight preflight;
+        QSignalSpy success(&preflight, &SnowSession::JavaPreflight::validated);
+        QSignalSpy failure(&preflight, &SnowSession::JavaPreflight::failed);
+        QSignalSpy cancelled(&preflight, &SnowSession::JavaPreflight::cancelled);
+        preflight.start(installation, installation.filePath("java 21/bin/java"));
+        QTRY_VERIFY_WITH_TIMEOUT(installation.exists("ready"), 2000);
+        preflight.cancel();
+        preflight.cancel();
+        QTRY_COMPARE_WITH_TIMEOUT(cancelled.size(), 1, 2000);
+        QVERIFY(installation.exists("stopped"));
+        QCOMPARE(success.size(), 0);
+        QCOMPARE(failure.size(), 0);
+    }
+
+    void closingJavaStepPreservesShutdown()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QDir installation(temp.filePath("example installation"));
+        QVERIFY(installFixture(installation, gracefulScript));
+        {
+            SnowSession::JavaPreflight preflight;
+            preflight.start(installation, installation.filePath("java 21/bin/java"));
+            QTRY_VERIFY_WITH_TIMEOUT(installation.exists("ready"), 2000);
+            preflight.cancel();
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(installation.exists("stopped"), 2000);
+    }
+
+    void gracefulSessionCancellation()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QDir installation(temp.filePath("example installation"));
+        QVERIFY(installFixture(installation, gracefulScript));
+        LoggedProcess process;
+        process.setWorkingDirectory(installation.absolutePath());
+        QVERIFY(SnowSession::configureSupervisor(process, installation, { "java 21/bin/java" }).isEmpty());
+        bool cancelledOnExit = false;
+        connect(&process, &LoggedProcess::stateChanged, this, [&](LoggedProcess::State state) {
+            if (state == LoggedProcess::Finished)
+                cancelledOnExit = SnowSession::SupervisorStop::requested(process);
+        });
+        process.start();
+        QTRY_VERIFY_WITH_TIMEOUT(installation.exists("ready"), 2000);
+        SnowSession::SupervisorStop::request(process);
+        SnowSession::SupervisorStop::request(process);
+        QTRY_COMPARE_WITH_TIMEOUT(process.state(), LoggedProcess::Finished, 2000);
+        QCOMPARE(process.exitCode(), 130);
+        QVERIFY(cancelledOnExit);
+        QVERIFY(installation.exists("stopped"));
+    }
+
+    void supervisorShutdownDeadline()
+    {
+        using SnowSession::SupervisorStop;
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QDir installation(temp.filePath("example installation"));
+        QVERIFY(installFixture(installation, gracefulScript));
+        const auto program = installation.absoluteFilePath("snowac-container");
+        QProcess reused;
+        reused.setWorkingDirectory(installation.absolutePath());
+        SupervisorStop::request(reused);
+        QVERIFY(!SupervisorStop::requested(reused));
+        reused.start(program);
+        QTRY_VERIFY_WITH_TIMEOUT(installation.exists("ready"), 2000);
+        SupervisorStop::request(reused);
+        QTRY_COMPARE_WITH_TIMEOUT(reused.state(), QProcess::NotRunning, 2000);
+        QCOMPARE(reused.exitStatus(), QProcess::NormalExit);
+        QCOMPARE(reused.exitCode(), 130);
+        QVERIFY(installation.exists("stopped"));
+
+        // A later launch on the same QProcess must survive the first deadline.
+        QVERIFY(QFile::remove(installation.filePath("ready")));
+        reused.start(program);
+        QTRY_VERIFY_WITH_TIMEOUT(installation.exists("ready"), 2000);
+        QVERIFY(!SupervisorStop::requested(reused));
+        const auto restartedPid = reused.processId();
+
+        const QDir other(temp.filePath("other installation"));
+        QVERIFY(installFixture(other, "#!/bin/sh\ntrap '' TERM\necho ready > ready\nexec /usr/bin/sleep 15\n"));
+        LoggedProcess unresponsive;
+        unresponsive.setWorkingDirectory(other.absolutePath());
+        unresponsive.start(other.absoluteFilePath("snowac-container"));
+        QTRY_VERIFY_WITH_TIMEOUT(other.exists("ready"), 2000);
+        QElapsedTimer elapsed;
+        elapsed.start();
+        SupervisorStop::request(unresponsive);
+        QVERIFY(elapsed.elapsed() < 1000);
+        QVERIFY(SupervisorStop::requested(unresponsive));
+        QCOMPARE(unresponsive.state(), LoggedProcess::Running);
+        QTRY_COMPARE_WITH_TIMEOUT(unresponsive.state(), LoggedProcess::Aborted, 7500);
+        QVERIFY(elapsed.elapsed() >= 5000);
+        QCOMPARE(reused.state(), QProcess::Running);
+        QCOMPARE(reused.processId(), restartedPid);
+        SupervisorStop::request(reused);
+        QTRY_COMPARE_WITH_TIMEOUT(reused.state(), QProcess::NotRunning, 2000);
+        QCOMPARE(reused.exitCode(), 130);
     }
 
     void verifiedCommand()

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "JavaPreflight.h"
+#include "SupervisorStop.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -18,39 +19,46 @@ const auto checkFailed = QStringLiteral(
     "SnowAC · O supervisor não confirmou a publicação e o Java. Selecione o Temurin 21 desta publicação ou repare a instalação do SnowAC.");
 }  // namespace
 
-JavaPreflight::JavaPreflight()
+JavaPreflight::JavaPreflight() : m_process(new QProcess(this))
 {
     m_timer.setSingleShot(true);
     connect(&m_timer, &QTimer::timeout, this, [this] {
         stop(QStringLiteral("SnowAC · O tempo para conferir o Java expirou. Tente novamente ou repare a instalação do SnowAC."));
     });
-    connect(&m_process, &QProcess::readyReadStandardOutput, this, [this] {
-        if (m_process.bytesAvailable() > maxReply)
+    connect(m_process, &QProcess::readyReadStandardOutput, this, [this] {
+        if (m_cancelled || !m_failure.isEmpty() || m_process->bytesAvailable() > maxReply) {
+            m_process->readAllStandardOutput();
             stop(invalidReply);
+        }
     });
-    connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+    connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) {
             finish(-1, QProcess::CrashExit);
         } else if (error != QProcess::Crashed) {
             stop(checkFailed);
         }
     });
-    connect(&m_process, &QProcess::finished, this, &JavaPreflight::finish);
+    connect(m_process, &QProcess::finished, this, &JavaPreflight::finish);
 }
 
 JavaPreflight::~JavaPreflight()
 {
-    // QProcess can emit finished during teardown if the launcher is closing.
-    m_process.disconnect(this);
-    if (m_process.state() != QProcess::NotRunning) {
-        m_process.kill();
-        m_process.waitForFinished(1000);
-    }
+    if (m_process->state() == QProcess::NotRunning)
+        return;
+    // Keep a pending shutdown alive without blocking a closing launch step.
+    m_process->disconnect(this);
+    m_process->setParent(nullptr);
+    connect(m_process, &QProcess::readyReadStandardOutput, m_process, [process = m_process] { process->readAllStandardOutput(); });
+    connect(m_process, &QProcess::stateChanged, m_process, [process = m_process](QProcess::ProcessState state) {
+        if (state == QProcess::NotRunning)
+            process->deleteLater();
+    });
+    SupervisorStop::request(*m_process);
 }
 
 void JavaPreflight::start(const QDir& installation, const QString& java, int timeoutMs)
 {
-    if (m_process.state() != QProcess::NotRunning)
+    if (m_process->state() != QProcess::NotRunning)
         return;
     m_cancelled = false;
     m_failure.clear();
@@ -67,13 +75,13 @@ void JavaPreflight::start(const QDir& installation, const QString& java, int tim
     QProcessEnvironment environment;
     environment.insert("LC_ALL", "C");
     environment.insert("PATH", "/usr/bin");
-    m_process.setProcessEnvironment(environment);
-    m_process.setWorkingDirectory(installation.absolutePath());
-    m_process.setStandardInputFile(QProcess::nullDevice());
-    m_process.setStandardErrorFile(QProcess::nullDevice());
+    m_process->setProcessEnvironment(environment);
+    m_process->setWorkingDirectory(installation.absolutePath());
+    m_process->setStandardInputFile(QProcess::nullDevice());
+    m_process->setStandardErrorFile(QProcess::nullDevice());
     m_timer.start(timeoutMs);
     // The selected Java is data only. Never invoke Java or JavaCheck.jar in this step.
-    m_process.start(installation.absoluteFilePath("snowac-container"), { "--prism-preflight-v1", m_java }, QIODevice::ReadOnly);
+    m_process->start(installation.absoluteFilePath("snowac-container"), { "--prism-preflight-v1", m_java }, QIODevice::ReadOnly);
 }
 
 void JavaPreflight::cancel()
@@ -81,7 +89,7 @@ void JavaPreflight::cancel()
     if (m_timer.isActive()) {
         m_cancelled = true;
         m_timer.stop();
-        m_process.kill();
+        SupervisorStop::request(*m_process);
     }
 }
 
@@ -91,7 +99,7 @@ void JavaPreflight::stop(const QString& reason)
         return;
     m_timer.stop();
     m_failure = reason;
-    m_process.kill();
+    SupervisorStop::request(*m_process);
 }
 
 void JavaPreflight::finish(int code, QProcess::ExitStatus status)
@@ -105,7 +113,7 @@ void JavaPreflight::finish(int code, QProcess::ExitStatus status)
         emit failed(m_failure.isEmpty() ? checkFailed : m_failure);
         return;
     }
-    const auto reply = m_process.read(maxReply + 1);
+    const auto reply = m_process->read(maxReply + 1);
     const auto result = QJsonDocument::fromJson(reply).object();
     const auto version = result.value("java_version").toString();
     const auto arch = result.value("arch").toString();
