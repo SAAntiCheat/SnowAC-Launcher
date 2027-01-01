@@ -7,9 +7,15 @@
 class JavaVersion;
 class MinecraftInstance;
 class QDir;
+class QProcess;
 
 namespace SnowSession {
 #ifdef Q_OS_LINUX
+// This check diagnoses missing installation files only. The supervisor verifies the publication.
+[[nodiscard]] QString installationError(const QDir& installation);
+[[nodiscard]] QString configureSupervisor(QProcess& process, const QDir& installation, QStringList parameters);
+QString publicationFailure(int exitCode);
+QString memorySummary(const QStringList& arguments);
 qint64 javaProcess(qint64 supervisor);
 void applyProcessorCount(QStringList& args, const JavaVersion& java, int processors, int available);
 #endif

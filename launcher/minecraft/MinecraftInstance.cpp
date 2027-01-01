@@ -43,11 +43,12 @@
 #include "settings/Setting.h"
 #include "settings/SettingsObject.h"
 
+#include <QCoreApplication>
+#include <QThread>
 #include "FileSystem.h"
 #include "MMCTime.h"
 #include "java/JavaVersion.h"
 #include "minecraft/launch/SnowSession.h"
-#include <QThread>
 
 #include "launch/LaunchTask.h"
 #include "launch/TaskStepWrapper.h"
@@ -103,6 +104,69 @@
 
 #ifdef Q_OS_LINUX
 #include "LibraryUtils.h"
+#include "snowac/JavaPreflight.h"
+
+namespace {
+// Report an incomplete installation in the instance console before updates or Java checks.
+class CheckSnowInstallation final : public LaunchStep {
+   public:
+    using LaunchStep::LaunchStep;
+
+    void executeTask() override
+    {
+        const auto error = SnowSession::installationError(QDir(QCoreApplication::applicationDirPath()));
+        if (!error.isEmpty()) {
+            emit logLine(error, MessageLevel::Fatal);
+            emitFailed(error);
+            return;
+        }
+        emitSucceeded();
+    }
+};
+
+class CheckSnowJava final : public LaunchStep {
+   public:
+    explicit CheckSnowJava(LaunchTask* parent) : LaunchStep(parent)
+    {
+        setAbortable(true);
+        connect(&m_preflight, &SnowSession::JavaPreflight::failed, this, [this](const QString& message) {
+            emit logLine(message, MessageLevel::Fatal);
+            emitFailed(message);
+        });
+        connect(&m_preflight, &SnowSession::JavaPreflight::cancelled, this, [this] { emitAborted(); });
+        connect(&m_preflight, &SnowSession::JavaPreflight::validated, this,
+                [this](const QString& path, const QString& version, const QString& arch, const QString& vendor) {
+                    auto* instance = m_parent->instance();
+                    const auto settings = instance->settings();
+                    settings->set("JavaVersion", version);
+                    settings->set("JavaArchitecture", "64");
+                    settings->set("JavaRealArchitecture", arch);
+                    settings->set("JavaVendor", vendor);
+                    // Prism's cached JavaCheck result cannot authorize a SnowAC launch.
+                    settings->set("JavaSignature", QString());
+                    m_parent->setProperty(SnowSession::javaPathProperty, path);
+                    instance->updateRuntimeContext();
+                    emit logLine(QString("SnowAC · Java %1 (%2, %3)").arg(version, arch, vendor), MessageLevel::Launcher);
+                    emitSucceeded();
+                });
+    }
+
+    void executeTask() override
+    {
+        emit logLine("SnowAC · Conferindo o Java com o supervisor local.", MessageLevel::Launcher);
+        m_preflight.start(QDir(QCoreApplication::applicationDirPath()), m_parent->instance()->settings()->get("JavaPath").toString());
+    }
+
+    bool abort() override
+    {
+        m_preflight.cancel();
+        return true;
+    }
+
+   private:
+    SnowSession::JavaPreflight m_preflight;
+};
+}  // namespace
 #endif
 
 #ifdef WITH_QTDBUS
@@ -897,7 +961,6 @@ QString MinecraftInstance::createLaunchScript(AuthSessionPtr session, MinecraftT
 
     launchScript += "launcher " + getLauncher() + "\n";
 
-    // qDebug() << "Generated launch script:" << launchScript;
     return launchScript;
 }
 
@@ -986,6 +1049,7 @@ QStringList MinecraftInstance::verboseDescription(AuthSessionPtr session, Minecr
         out << emptyLine;
     }
 
+#ifndef Q_OS_LINUX
     // libraries and class path.
     {
         out << "Libraries:";
@@ -1009,6 +1073,9 @@ QStringList MinecraftInstance::verboseDescription(AuthSessionPtr session, Minecr
     out << "Minecraft arguments:";
     out << indent + params.join(' ');
     out << emptyLine;
+#else
+    Q_UNUSED(targetToJoin);
+#endif
 
     // window size
     QString windowParams;
@@ -1021,6 +1088,7 @@ QStringList MinecraftInstance::verboseDescription(AuthSessionPtr session, Minecr
     }
     out << emptyLine;
 
+#ifndef Q_OS_LINUX
     // environment variables
     const QString env = settings->get("Env").toString();
     if (auto envMap = Json::toMap(env); !envMap.isEmpty()) {
@@ -1030,6 +1098,7 @@ QStringList MinecraftInstance::verboseDescription(AuthSessionPtr session, Minecr
         }
         out << emptyLine;
     }
+#endif
 
     return out;
 }
@@ -1053,6 +1122,12 @@ QMap<QString, QString> MinecraftInstance::createCensorFilterFromSession(AuthSess
         addToFilter(sessionRef.access_token, tr("<ACCESS TOKEN>"));
     }
     addToFilter(sessionRef.uuid, tr("<PROFILE ID>"));
+#ifdef Q_OS_LINUX
+    if (!sessionRef.player_name.isEmpty())
+        addToFilter("Setting user: " + sessionRef.player_name, "Setting user: <PLAYER>");
+    if (const auto home = QDir::homePath(); home.size() > 1)
+        addToFilter(home + "/", "<HOME>/");
+#endif
 
     return filter;
 }
@@ -1152,10 +1227,14 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
 
     APPLICATION->icons()->saveIcon(iconKey(), FS::PathCombine(gameRoot(), "icon.png"), "PNG");
 
+#ifdef Q_OS_LINUX
+    process->appendStep(makeShared<CheckSnowInstallation>(pptr));
+#else
     // print a header
     {
         process->appendStep(makeShared<TextPrint>(pptr, "Minecraft folder is:\n  " + gameRoot() + "\n", MessageLevel::Launcher));
     }
+#endif
 
     // create the .minecraft folder and server-resource-packs (workaround for Minecraft bug MCL-3732)
     {
@@ -1199,8 +1278,12 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
 
     // check java
     {
+#ifdef Q_OS_LINUX
+        process->appendStep(makeShared<CheckSnowJava>(pptr));
+#else
         process->appendStep(makeShared<AutoInstallJava>(pptr));
         process->appendStep(makeShared<CheckJava>(pptr));
+#endif
         // verify that minimum Java requirements are met
         process->appendStep(makeShared<VerifyJavaInstall>(pptr));
     }

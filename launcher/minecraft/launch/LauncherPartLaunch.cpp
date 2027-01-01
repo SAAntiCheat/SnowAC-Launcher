@@ -36,6 +36,8 @@
 #include "LauncherPartLaunch.h"
 #include "SnowSession.h"
 
+#include <QCoreApplication>
+#include <QDir>
 #include <QRegularExpression>
 #include <QStandardPaths>
 
@@ -43,6 +45,10 @@
 #include "FileSystem.h"
 #include "launch/LaunchTask.h"
 #include "minecraft/MinecraftInstance.h"
+
+#ifdef Q_OS_LINUX
+#include "snowac/JavaPreflight.h"
+#endif
 
 #if defined(Q_OS_LINUX) && defined(ENABLE_GAMEMODE)
 #include <QTimer>
@@ -58,7 +64,6 @@ LauncherPartLaunch::LauncherPartLaunch(LaunchTask* parent)
         std::shared_ptr<QMetaObject::Connection> connection{ new QMetaObject::Connection };
         *connection =
             connect(&m_process, &LoggedProcess::log, this, [connection](const QStringList& lines, [[maybe_unused]] MessageLevel level) {
-                qDebug() << lines;
                 if (lines.filter(s_settingUser).length() != 0) {
                     APPLICATION->closeAllWindows();
                     disconnect(*connection);
@@ -102,12 +107,22 @@ void LauncherPartLaunch::executeTask()
     m_launchScript = instance->createLaunchScript(m_session, m_targetToJoin);
 #endif
     QStringList args = instance->javaArguments();
+#ifdef Q_OS_LINUX
+    emit logLine("SnowAC · Memória Java " + SnowSession::memorySummary(args), MessageLevel::Launcher);
+#else
     QString allArgs = args.join(" ");
     emit logLine("Java arguments:\n  " + m_parent->censorPrivateInfo(allArgs) + "\n", MessageLevel::Launcher);
+#endif
 
     auto javaPath = FS::ResolveExecutable(instance->settings()->get("JavaPath").toString());
 
 #ifdef Q_OS_LINUX
+    if (javaPath.isEmpty() || javaPath != m_parent->property(SnowSession::javaPathProperty).toString()) {
+        const auto error = QStringLiteral("SnowAC · A seleção do Java mudou. Confira as configurações e inicie novamente.");
+        emit logLine(error, MessageLevel::Fatal);
+        emitFailed(error);
+        return;
+    }
     QProcessEnvironment host;
     for (auto name : { "XDG_RUNTIME_DIR", "WAYLAND_DISPLAY", "LANG", "PATH", "HOME" })
         host.insert(name, qEnvironmentVariable(name));
@@ -156,18 +171,18 @@ void LauncherPartLaunch::executeTask()
 #endif
     args << "org.prismlauncher.EntryPoint";
 
-    qDebug() << args.join(' ');
-
 #ifdef Q_OS_LINUX
     QStringList containerArgs;
     auto error = SnowSession::prepare(*instance, javaPath, containerArgs);
+    if (error.isEmpty())
+        error = SnowSession::configureSupervisor(m_process, QDir(QCoreApplication::applicationDirPath()), containerArgs + args);
     if (!error.isEmpty()) {
         emit logLine(error, MessageLevel::Fatal);
         emitFailed(error);
         return;
     }
-    emit logLine("SnowAC · Sessão JNI local sem rede no container. Proteção parcial.", MessageLevel::Launcher);
-    m_process.start(QCoreApplication::applicationDirPath() + "/snowac-container", containerArgs + args);
+    emit logLine("SnowAC · Solicitando ao supervisor a validação da publicação para a sessão local sem rede.", MessageLevel::Launcher);
+    m_process.start();
 #else
     QString wrapperCommandStr = instance->getWrapperCommand().trimmed();
     if (!wrapperCommandStr.isEmpty()) {
@@ -261,6 +276,14 @@ void LauncherPartLaunch::on_state(LoggedProcess::State state)
             m_parent->instance()->setMinecraftRunning(false);
             // if the exit code wasn't 0, report this as a crash
             auto exitCode = m_process.exitCode();
+#ifdef Q_OS_LINUX
+            const auto refusal = SnowSession::publicationFailure(exitCode);
+            if (!refusal.isEmpty()) {
+                emit logLine(refusal, MessageLevel::Fatal);
+                emitFailed(refusal);
+                return;
+            }
+#endif
             if (exitCode != 0) {
                 emitFailed("Game crashed.");
                 return;
@@ -272,7 +295,9 @@ void LauncherPartLaunch::on_state(LoggedProcess::State state)
             break;
         }
         case LoggedProcess::Running:
+#ifndef Q_OS_LINUX
             emit logLine(QString("Minecraft process ID: %1\n\n").arg(m_process.processId()), MessageLevel::Launcher);
+#endif
             m_parent->setPid(m_process.processId());
             // send the launch script to the launcher part
             m_process.write(m_launchScript.toUtf8());

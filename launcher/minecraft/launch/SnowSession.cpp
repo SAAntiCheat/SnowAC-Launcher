@@ -4,7 +4,9 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QHash>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
 
@@ -45,6 +47,60 @@ bool hasReceipt(const Packwiz::V1::Mod& mod)
 }  // namespace
 
 #ifdef Q_OS_LINUX
+QString SnowSession::installationError(const QDir& installation)
+{
+    const QFileInfo supervisor(installation, "snowac-container");
+    if (installation.canonicalPath() != installation.absolutePath() || supervisor.isSymbolicLink() || !supervisor.isFile() ||
+        !supervisor.isExecutable()) {
+        return QStringLiteral(
+            "SnowAC · Supervisor ausente, redirecionado ou sem permissão de execução. "
+            "Repare a instalação do SnowAC antes de jogar.");
+    }
+
+    // The installer owns the policy and the package. Do not parse or initialize either here.
+    for (const auto* path : { "snowac-release", "snowac-release/package", "snowac-release/package/payload", "snowac-release/state" }) {
+        const QFileInfo directory(installation, path);
+        if (directory.isSymbolicLink() || !directory.isDir())
+            return QStringLiteral("SnowAC · Pasta da publicação ausente ou redirecionada. Repare a instalação do SnowAC antes de jogar.");
+    }
+    for (const auto* path :
+         { "snowac-release/package/manifest.json", "snowac-release/package/manifest.sig", "snowac-release/state/release-state.json" }) {
+        const QFileInfo file(installation, path);
+        if (file.isSymbolicLink() || !file.isFile())
+            return QStringLiteral("SnowAC · Publicação incompleta ou redirecionada. Repare a instalação do SnowAC antes de jogar.");
+    }
+    return {};
+}
+
+QString SnowSession::configureSupervisor(QProcess& process, const QDir& installation, QStringList parameters)
+{
+    const auto error = installationError(installation);
+    if (!error.isEmpty()) {
+        process.setProgram({});
+        process.setArguments({});
+        return error;
+    }
+    parameters.prepend("--prism-jni-verified-v1");
+    process.setProgram(installation.absoluteFilePath("snowac-container"));
+    process.setArguments(parameters);
+    return {};
+}
+
+QString SnowSession::publicationFailure(int exitCode)
+{
+    // The supervisor reserves 78 for a refusal before starting the game.
+    if (exitCode == 78)
+        return QStringLiteral("SnowAC · O supervisor recusou a publicação. Atualize ou repare a instalação do SnowAC antes de jogar.");
+    return {};
+}
+
+QString SnowSession::memorySummary(const QStringList& arguments)
+{
+    // Preserve the heap diagnostic without publishing private JVM arguments or paths.
+    static const QRegularExpression memoryFlag(R"(\A-Xm[sx][0-9]+m\z)");
+    return arguments.filter(memoryFlag).join(' ');
+}
+
 void SnowSession::applyProcessorCount(QStringList& args, const JavaVersion& java, int processors, int available)
 {
     // Zero preserves the JVM defaults and any explicit advanced argument.
@@ -164,7 +220,7 @@ QString SnowSession::prepare(MinecraftInstance& instance, const QString& java, Q
         settings->get("LaunchMaximized").toBool()
             ? QString("fullscreen")
             : QString("%1x%2").arg(settings->get("MinecraftWinWidth").toInt()).arg(settings->get("MinecraftWinHeight").toInt());
-    arguments << "--prism-jni" << java << QDir("assets").absolutePath() << instance.librariesPath().absolutePath() << geometry;
+    arguments << java << QDir("assets").absolutePath() << instance.librariesPath().absolutePath() << geometry;
     const auto nativeJars = instance.getNativeJars();
     arguments << QString::number(nativeJars.size()) << nativeJars;
     for (const auto& folder : { "mods", "coremods", "nilmods" }) {

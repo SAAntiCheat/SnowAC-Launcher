@@ -400,10 +400,12 @@ void LaunchController::launchInstance()
     connect(m_launcher, &LaunchTask::requestProgress, this, &LaunchController::onProgressRequested);
 
     // Prepend Online and Auth Status
-    QString online_mode;
 #ifdef Q_OS_LINUX
-    online_mode = m_actualLaunchMode == LaunchMode::Demo ? "demo" : "offline (SnowAC)";
+    const auto mode = m_actualLaunchMode == LaunchMode::Demo ? "demo" : "offline";
+    m_launcher->prependStep(
+        makeShared<TextPrint>(m_launcher, QString("SnowAC · Preparando a sessão %1.\n").arg(mode), MessageLevel::Launcher));
 #else
+    QString online_mode;
     if (m_actualLaunchMode == LaunchMode::Normal) {
         online_mode = "online";
 
@@ -415,8 +417,8 @@ void LaunchController::launchInstance()
         online_mode = m_actualLaunchMode == LaunchMode::Demo ? "demo" : "offline";
     }
 
-#endif
     m_launcher->prependStep(makeShared<TextPrint>(m_launcher, "Launched instance in " + online_mode + " mode\n", MessageLevel::Launcher));
+#endif
 
     // Prepend Version
     {

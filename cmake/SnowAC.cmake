@@ -4,6 +4,9 @@ find_package(X11 REQUIRED COMPONENTS Xfixes)
 if(NOT EXISTS "${SNOWAC_CONTAINER}/examples/minecraft/prism_session.rs")
     message(FATAL_ERROR "Set SNOWAC_CONTAINER to the checkout with Prism support.")
 endif()
+if(NOT EXISTS "${SNOWAC_CONTAINER}/../SnowAC-Checker/Cargo.toml")
+    message(FATAL_ERROR "The integrated Linux build requires SnowAC-Checker next to SnowAC-Container.")
+endif()
 
 # Compile with the build JDK. The JNI entry point opens the instance runtime
 # after the supervisor releases the gate, without linking a host libjvm.
@@ -15,7 +18,7 @@ set_target_properties(snowac-jni PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF
     C_STANDARD 11 POSITION_INDEPENDENT_CODE ON SKIP_BUILD_RPATH ON INSTALL_RPATH "")
 target_include_directories(snowac-jni PRIVATE "${SNOWAC_JNI_INCLUDE}" "${SNOWAC_JNI_INCLUDE}/linux")
 target_compile_options(snowac-jni PRIVATE -fstack-protector-strong)
-target_link_options(snowac-jni PRIVATE -pie -Wl,-z,relro,-z,now)
+target_link_options(snowac-jni PRIVATE -pie -Wl,-z,relro,-z,now -Wl,-z,noexecstack)
 target_link_libraries(snowac-jni PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
 
 add_executable(snowac-window "${SNOWAC_CONTAINER}/examples/minecraft/prism_window.cpp")
