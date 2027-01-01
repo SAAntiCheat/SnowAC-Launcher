@@ -1,0 +1,32 @@
+find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Network)
+find_program(CARGO cargo REQUIRED)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+set(lab "${SNOWAC_CONTAINER}/examples/minecraft")
+add_custom_target(container_runtime
+    COMMAND "${CARGO}" build --release --locked --example minecraft --target-dir "${SNOWAC_CONTAINER}/target"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "${SNOWAC_CONTAINER}/target/release/examples/minecraft" "${CMAKE_BINARY_DIR}/snowac-container"
+    WORKING_DIRECTORY "${SNOWAC_CONTAINER}" VERBATIM)
+add_library(snow_ui STATIC Controller.cpp Profile.cpp Catalog.cpp Accounts.cpp Window.cpp Library.cpp Landscape.cpp Interface.cpp)
+target_link_libraries(snow_ui PUBLIC Qt6::Widgets Qt6::Network)
+qt_add_resources(snow_ui catalog PREFIX "/" BASE "${lab}" FILES "${lab}/catalog.tsv")
+add_dependencies(snow_ui container_runtime)
+set(SNOWAC_JDK21 "" CACHE PATH "Optional local JDK 21")
+set(SNOWAC_CACHE "" CACHE PATH "Optional local library and asset cache")
+target_compile_definitions(snow_ui PRIVATE
+    SNOWAC_DEFAULT_JDK="${SNOWAC_JDK21}" SNOWAC_DEFAULT_CACHE="${SNOWAC_CACHE}")
+add_executable(snowac main.cpp)
+target_link_libraries(snowac PRIVATE snow_ui)
+if(BUILD_TESTING)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    add_executable(snow_tests Tests.cpp)
+    target_link_libraries(snow_tests PRIVATE snow_ui Qt6::Test)
+    add_test(NAME snow_profile COMMAND snow_tests -platform offscreen)
+endif()
+set(SNOWAC_LOGO "${CMAKE_SOURCE_DIR}/../SnowAC-Project/logo.png" CACHE FILEPATH "SnowAC application logo")
+if(EXISTS "${SNOWAC_LOGO}")
+    set_source_files_properties("${SNOWAC_LOGO}" PROPERTIES QT_RESOURCE_ALIAS logo.png)
+    qt_add_resources(snow_ui identity PREFIX "/" FILES "${SNOWAC_LOGO}")
+endif()

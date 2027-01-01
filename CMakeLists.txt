@@ -1,6 +1,18 @@
 cmake_minimum_required(VERSION 3.25) # Required for features like `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT`
 
 project(Launcher LANGUAGES C CXX)
+
+set(SNOWAC_CONTAINER "${CMAKE_CURRENT_SOURCE_DIR}/../SnowAC-Container" CACHE PATH "Local checkout of SnowAC-Container")
+set(snowac_default OFF)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND EXISTS "${SNOWAC_CONTAINER}/examples/minecraft/catalog.tsv")
+    set(snowac_default ON)
+endif()
+option(SNOWAC_PROFILE "Build the managed Linux launcher" ${snowac_default})
+if(SNOWAC_PROFILE)
+    include(CTest)
+    add_subdirectory(launcher/snowac)
+    return()
+endif()
 if(APPLE)
     enable_language(OBJC OBJCXX)
 endif()
